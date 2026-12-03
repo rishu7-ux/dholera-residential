@@ -30,7 +30,13 @@ try{
   await assert.rejects(resendInvitation(foreign,id,1,'https://synthetic.example.invalid',mail));
   const fresh=new URL(messages.at(-1)!.value!).hash.slice(1);assert.notEqual(fresh,original);assert.equal(await verifyOtp(external,original,'000000'),null);
   const delivery=await Promise.all([requestOtp(external,fresh,mail),requestOtp(external,fresh,mail)]);assert.equal(delivery.filter(v=>v==='sent').length,1);
-  const code=messages.at(-1)!.value!;assert.ok(await verifyOtp(external,fresh,code));
+  const code=messages.at(-1)!.value!;
+  await db.collection('crm-broker-private').updateOne({broker},{$set:{otpExpiresAt:new Date(0),lastOtpAt:new Date(0)}});
+  assert.equal(await verifyOtp(external,fresh,code),null);
+  assert.equal(await requestOtp(external,fresh,mail),'sent');
+  const replacementCode=messages.at(-1)!.value!;assert.notEqual(replacementCode,code);
+  assert.equal(await verifyOtp(external,fresh,code),null);
+  assert.ok(await verifyOtp(external,fresh,replacementCode));
   const saved=await db.collection('crm-brokers').findOne({_id:broker});assert.equal(saved?.status,'in-progress');assert.equal(String(saved?.assignedSalesperson),String(person));assert.equal(await db.collection('crm-brokers').countDocuments({email:input.email}),1);
   await db.collection('crm-broker-private').updateOne({broker},{$set:{lastInvitationAt:new Date(0)}});
   const failed=await resendInvitation(state,id,2,'https://synthetic.example.invalid',async()=> 'failed');assert.equal(failed.emailState,'failed');

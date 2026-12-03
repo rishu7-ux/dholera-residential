@@ -21,7 +21,8 @@ export async function registrationSession(state:State,raw:string){
 }
 export async function requestOtp(state:State,token:string,deliver:BrokerDelivery=deliverBrokerMessage){
  if(!/^[A-Za-z0-9_-]{43}$/.test(token))return 'invalid' as const;
- const now=new Date(),tokenHash=digest(token),code=otp();
+ const now=new Date(),tokenHash=digest(token),previous=await state.db.collection('crm-broker-private').findOne({tokenHash},{projection:{otpHash:1}});let code=otp();
+ while(previous?.otpHash===digest(`${tokenHash}:${code}`))code=otp();
  const p=await state.db.collection('crm-broker-private').findOneAndUpdate({tokenHash,tokenExpiresAt:{$gt:now},failedAttempts:{$lt:5},$and:[{$or:[{otpSendCount:{$exists:false}},{otpSendCount:{$lt:5}}]},{$or:[{lastOtpAt:{$exists:false}},{lastOtpAt:{$lte:new Date(Date.now()-60000)}}]}]},{$set:{otpHash:digest(`${tokenHash}:${code}`),otpExpiresAt:new Date(Date.now()+300000),lastOtpAt:now},$inc:{otpSendCount:1}},{returnDocument:'after'});
  if(!p){const previous=await state.db.collection('crm-broker-private').findOne({tokenHash},{projection:{tokenExpiresAt:1,failedAttempts:1,otpSendCount:1,lastOtpAt:1}});if(!previous)return 'invalid' as const;if(new Date(previous.tokenExpiresAt).getTime()<=now.getTime())return 'expired' as const;if((previous.failedAttempts||0)>=5||(previous.otpSendCount||0)>=5)return 'limit' as const;return 'cooldown' as const;}
  const b=await state.db.collection('crm-brokers').findOne({_id:p.broker,status:{$in:['invited','in-progress']}});
