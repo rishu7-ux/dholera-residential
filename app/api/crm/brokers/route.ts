@@ -35,7 +35,7 @@ export async function GET(request: Request) {
     const status=url.searchParams.get('status'), q=(url.searchParams.get('q')||'').slice(0,120);
     const filter={...authorizedFilter,...(status==='expired'?{status:'invited',invitationExpiresAt:{$lte:new Date()}}:status?{status}:{}),...(q?{name:{$regex:q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),$options:'i'}}:{})};
     const [docs,total,counts]=await Promise.all([
-      state.db.collection('crm-brokers').aggregate([{$match:filter},{$sort:{createdAt:-1,_id:-1}},{$skip:(page-1)*20},{$limit:20},{$lookup:{from:'users',localField:'assignedSalesperson',foreignField:'_id',as:'assignee',pipeline:[{$project:{name:1}}]}},{$project:{name:1,agencyName:1,phone:1,email:1,status:1,brokerId:1,submittedAt:1,invitationExpiresAt:1,emailState:1,createdAt:1,assignedSalespersonName:{$arrayElemAt:['$assignee.name',0]}}}]).toArray(),
+      state.db.collection('crm-brokers').aggregate([{$match:filter},{$sort:{createdAt:-1,_id:-1}},{$skip:(page-1)*20},{$limit:20},{$lookup:{from:'users',localField:'assignedSalesperson',foreignField:'_id',as:'assignee',pipeline:[{$project:{name:1}}]}},{$project:{name:1,agencyName:1,phone:1,email:1,status:1,revision:1,brokerId:1,submittedAt:1,invitationExpiresAt:1,emailState:1,createdAt:1,assignedSalespersonName:{$arrayElemAt:['$assignee.name',0]}}}]).toArray(),
       state.db.collection('crm-brokers').countDocuments(filter),
       state.db.collection('crm-brokers').aggregate([{$match:authorizedFilter},{$group:{_id:'$status',count:{$sum:1}}}]).toArray(),
     ]);

@@ -4,6 +4,7 @@ import {brokerContext,sameOrigin,privateHeaders as headers} from '../../../../..
 import {canVerify,documentReleaseGates} from '../../../../../lib/brokers/policy';
 import {resendInvitation} from '../../../../../lib/brokers/invitations';
 import {reassignBroker} from '../../../../../lib/brokers/management';
+import {BrokerDeletionBlocked,deleteEligibleBroker} from '../../../../../lib/brokers/deletion';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 type Context={params:Promise<{id:string}>};
 export async function GET(request:Request,context:Context){try{const{id}=await context.params;if(!/^[a-f\d]{24}$/i.test(id))return Response.json({error:'Not found'},{status:404,headers});const s=await brokerContext(request);if(!s)return Response.json({error:'Authentication required'},{status:401,headers});const broker=await s.db.collection('crm-brokers').findOne({...s.filter,_id:s.objectId(id)});if(!broker)return Response.json({error:'Not found'},{status:404,headers});const page=Math.max(1,Math.floor(Number(new URL(request.url).searchParams.get('page'))||1));const[activity,total]=await Promise.all([s.db.collection('crm-broker-activities').aggregate([{$match:{broker:broker._id}},{$sort:{createdAt:-1,_id:-1}},{$skip:(page-1)*25},{$limit:25},{$lookup:{from:'users',localField:'actor',foreignField:'_id',as:'actorRecord',pipeline:[{$project:{name:1}}]}},{$set:{actorName:{$arrayElemAt:['$actorRecord.name',0]}}},{$project:{actorRecord:0}}]).toArray(),s.db.collection('crm-broker-activities').countDocuments({broker:broker._id})]);
@@ -16,3 +17,14 @@ export async function POST(request:Request,context:Context){if(!sameOrigin(reque
  if(b.action==='reassign')await reassignBroker(s,id,b.revision,b.target||{});
  else return Response.json({error:'This registration workflow has no approval, rejection or correction action'},{status:403,headers});return Response.json({ok:true},{headers});
  }catch{return Response.json({error:'Action denied, application changed, or required security checks are incomplete. Refresh before retrying.'},{status:409,headers})}}
+export async function DELETE(request:Request,context:Context){
+ if(!sameOrigin(request))return Response.json({error:'Same-origin required'},{status:403,headers});
+ try{
+  const{id}=await context.params,s=await brokerContext(request);
+  if(!s)return Response.json({error:'Authentication required'},{status:401,headers});
+  if(s.actor.active===false||!['super-admin',null,undefined].includes(s.actor.role))return Response.json({error:'Super Admin access required'},{status:403,headers});
+  const revision=request.headers.get('if-match'),body=await request.text();
+  if(!revision||!/^\d+$/.test(revision)||body.length>100||JSON.parse(body).confirm!=='DELETE')return Response.json({error:'Deletion confirmation required'},{status:400,headers});
+  return Response.json(await deleteEligibleBroker(s,id,Number(revision)),{headers});
+ }catch(error){if(error instanceof BrokerDeletionBlocked)return Response.json({error:error.message},{status:409,headers});return Response.json({error:'Deletion unavailable. Refresh and try again.'},{status:503,headers})}
+}
