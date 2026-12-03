@@ -2,7 +2,7 @@ import {isSuperAdmin} from '../crm/access';
 import type {brokerContext} from './runtime';
 
 type State=NonNullable<Awaited<ReturnType<typeof brokerContext>>>;
-type Loader=(request:Request)=>Promise<State|null>;
+type Loader=(request:Request)=>Promise<Pick<State,'actor'|'db'>|null>;
 type Office='noida'|'ahmedabad';
 type Bucket={total:number;conditionallyEligible:number;blocked:number;byStatus:Record<string,number>;blockers:Record<string,number>};
 type Snapshot={office:unknown;status:unknown;legalHold:unknown;revision:unknown;brokerId:unknown;submittedAt:unknown;invitationExpiresAt:unknown;updatedAt:unknown;relationshipTerminatedAt:unknown;hasDraft:boolean;hasDocument:boolean;hasLead:boolean;hasLinkedActivity:boolean;hasActivityHold:boolean};
