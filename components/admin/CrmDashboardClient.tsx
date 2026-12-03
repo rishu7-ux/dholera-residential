@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import BrokerManagement from "../brokers/BrokerManagement";
+
+import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   LuActivity,
   LuArrowRight,
@@ -17,8 +20,11 @@ import {
   LuLogOut,
   LuMail,
   LuMenu,
+  LuPencil,
+  LuPlus,
   LuSearch,
   LuTarget,
+  LuTrash2,
   LuUsers,
   LuUserRound,
   LuX,
@@ -27,6 +33,8 @@ import type { IconType } from "react-icons";
 import type { ReportPeriod } from "../../lib/crm/report-core";
 import { crmKpiCollectionURL, leadRowsForKpi, type LeadKpiView } from "../../lib/crm/dashboard-kpi";
 import { endCrmSession, isCurrentCrmSession } from "../../lib/crm/dashboard-session";
+import ManualLeadForm from "./ManualLeadForm";
+import { LeadHistoryDrawer, RecentLeadUpdates, ist } from "./CrmActivityViews";
 import "./crm-dashboard.css";
 
 type Role = "super-admin" | "team-leader" | "salesperson";
@@ -37,6 +45,7 @@ type Summary = {
   converted: number;
   conversionRate: number;
   statuses: Count[];
+  priorities: Count[];
   sources: Count[];
   salespeople: Count[];
   dailyTrend: { date: string; count: number }[];
@@ -60,8 +69,11 @@ type Filters = {
   status: string;
   source: string;
   salesperson: string;
+  priority: string;
 };
 type Props = {
+  brokerManagementEnabled?: boolean;
+  brokerLeadCreationEnabled?: boolean;
   officeId: string;
   teamId: string;
   userId: string;
@@ -71,14 +83,6 @@ type Props = {
   name: string;
   roster: Person[];
   contactCount: number;
-  recentActivity: {
-    id: string;
-    event: string;
-    date: string;
-    lead: string;
-    actor: string;
-    details: string;
-  }[];
 };
 type Performance = { person: Person; report: Report };
 
@@ -135,7 +139,7 @@ const nav: { label: string; href: string; icon: IconType; roles: Role[] }[] = [
     label: "Reports",
     href: "#crm-reports",
     icon: LuChartColumn,
-    roles: ["super-admin", "team-leader", "salesperson"],
+    roles: ["super-admin", "team-leader"],
   },
 ];
 const statusLabels: Record<string, string> = {
@@ -154,6 +158,8 @@ const kpiViewLabels: Record<LeadKpiView, string> = {
   pending: "Pending follow-ups",
   overdue: "Overdue follow-ups",
   conversion: "Converted leads behind the conversion rate",
+  hot: "Hot leads", warm: "Warm leads", cold: "Cold leads", junk: "Junk Leads",
+  "eoi-done": "EOI Done", "booking-done": "Booking Done", unclassified: "Unclassified leads",
 };
 const chartColors = [
   "#ff6b00",
@@ -170,6 +176,7 @@ const initialFilters: Filters = {
   status: "",
   source: "",
   salesperson: "",
+  priority: "",
 };
 
 function reportURL(
@@ -190,6 +197,7 @@ function reportURL(
   if (filters.status) query.set("status", filters.status);
   if (filters.source) query.set("source", filters.source);
   if (filters.salesperson) query.set("salesperson", filters.salesperson);
+  if (filters.priority) query.set("priority", filters.priority);
   return `/api/crm/reports?${query.toString()}`;
 }
 
@@ -242,6 +250,8 @@ function statusCount(summary: Summary, status: string) {
 }
 
 export default function CrmDashboardClient({
+  brokerManagementEnabled = false,
+  brokerLeadCreationEnabled = false,
   officeId,
   teamId,
   userId,
@@ -250,8 +260,6 @@ export default function CrmDashboardClient({
   role,
   name,
   roster,
-  contactCount,
-  recentActivity,
 }: Props) {
   const [draft, setDraft] = useState<Filters>(initialFilters);
   const [filters, setFilters] = useState<Filters>(initialFilters);
@@ -266,6 +274,8 @@ export default function CrmDashboardClient({
   const [assigningBacklog, setAssigningBacklog] = useState(false);
   const [staffUserId, setStaffUserId] = useState("");
   const [manualSetupURL, setManualSetupURL] = useState("");
+  const [brokerView, setBrokerView] = useState<string | null>(null);
+  const [brokerTarget, setBrokerTarget] = useState<HTMLElement | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [search, setSearch] = useState("");
@@ -274,6 +284,30 @@ export default function CrmDashboardClient({
   const [kpiView, setKpiView] = useState<LeadKpiView | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const [addLeadOpen, setAddLeadOpen] = useState(false);
+  const [priorityError, setPriorityError] = useState("");
+  const [savingPriority, setSavingPriority] = useState("");
+  const [historyLeadId, setHistoryLeadId] = useState<string | null>(null);
+  const [historyResult, setHistoryResult] = useState<{ key: string; counts: Record<string, { count: number; lastAt: string | null }> } | null>(null);
+  function refreshLeadRows() {
+    setLoading(true);
+    setFilters((current) => ({ ...current }));
+  }
+
+  async function changePriority(leadId: string, priority: string) {
+    setSavingPriority(leadId);
+    setPriorityError("");
+    try {
+      const response = await fetch(`/api/central-leads/${encodeURIComponent(leadId)}`, {
+        method: "PATCH", credentials: "same-origin", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ priority }),
+      });
+      if (!response.ok) throw new Error("Lead Priority could not be updated for this lead.");
+      refreshLeadRows();
+    } catch (cause) {
+      setPriorityError(cause instanceof Error ? cause.message : "Lead Priority could not be updated.");
+    } finally { setSavingPriority(""); }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -370,20 +404,24 @@ export default function CrmDashboardClient({
   }, [report, todayReport, reportAsOf, kpiView, search, sort]);
   const pageCount = Math.max(1, Math.ceil(rows.length / 8));
   const visibleRows = rows.slice((page - 1) * 8, page * 8);
-  const title =
-    role === "salesperson"
-      ? "My sales workspace"
-      : role === "team-leader"
-        ? "Team performance"
-        : "Sales command center";
-  const subtitle =
-    role === "salesperson"
-      ? "Track your leads, follow-ups and progress."
-      : role === "team-leader"
-        ? `An accurate view of your authorized ${officeName} office.`
-        : `A clear view of ${officeName} sales activity and conversion.`;
+  const visibleIds = visibleRows.map((row) => row[0]).join(",");
+  const historyKey = `${visibleIds}:${reportAsOf}`;
+  const historyCountsReady = !visibleIds || historyResult?.key === historyKey;
+  const historyCounts = historyCountsReady ? historyResult?.counts || {} : {};
+  useEffect(() => {
+    if (!visibleIds) return;
+    const controller = new AbortController();
+    void fetch(`/api/crm/activity-history?mode=counts&ids=${encodeURIComponent(visibleIds)}`, {
+      credentials: "same-origin", cache: "no-store", signal: controller.signal,
+    }).then(async (response) => {
+      if (!response.ok) throw new Error("History counts unavailable");
+      return response.json() as Promise<{ counts: Record<string, { count: number; lastAt: string | null }> }>;
+    }).then((result) => setHistoryResult({ key: historyKey, counts: result.counts })).catch(() => {});
+    return () => controller.abort();
+  }, [historyKey, visibleIds]);
+  const title = "Sales Performance Overview";
+  const subtitle = "Track leads, monitor team performance, and drive business growth.";
   const scope = { role, officeId, teamId, userId };
-  const contactURL = crmKpiCollectionURL("contacts", scope);
   const salespeopleURL = crmKpiCollectionURL("salespeople", scope);
 
   function applyFilters(event: React.FormEvent<HTMLFormElement>) {
@@ -402,6 +440,10 @@ export default function CrmDashboardClient({
   }
 
   function openLeadKpi(view: LeadKpiView) {
+    if (["hot", "warm", "cold", "junk", "eoi-done", "booking-done", "unclassified"].includes(view) && filters.priority) {
+      setDraft((current) => ({ ...current, priority: "" }));
+      setFilters((current) => ({ ...current, priority: "" }));
+    }
     setKpiView(view);
     setSearch("");
     setPage(1);
@@ -459,12 +501,12 @@ export default function CrmDashboardClient({
   }
 
   return (
-    <div className={`crm-shell${collapsed ? " crm-shell--collapsed" : ""}`}>
+    <div className={`crm-shell${brokerView !== null ? " crm-shell--broker" : ""}${collapsed ? " crm-shell--collapsed" : ""}`}>
       {drawer && (
         <button
           className="crm-backdrop"
           aria-label="Close navigation"
-          onClick={() => setDrawer(false)}
+          onClick={() => { setDrawer(false); setBrokerView(null); }}
         />
       )}
       <aside
@@ -472,16 +514,22 @@ export default function CrmDashboardClient({
         aria-label="CRM navigation"
       >
         <div className="crm-brand">
-          <span className="crm-brand__mark">D</span>
+          <Image
+            className="crm-brand__logo"
+            src="/images/omana-projects-crm-logo.jpeg"
+            alt="Omana Projects logo"
+            width={54}
+            height={56}
+          />
           <div className="crm-brand__text">
-            <strong>DHOLERA</strong>
+            <strong>OMANA PROJECTS</strong>
             <small>SALES CRM</small>
           </div>
           <button
             className="crm-icon-button crm-sidebar__close"
             type="button"
             aria-label="Close navigation"
-            onClick={() => setDrawer(false)}
+            onClick={() => { setDrawer(false); setBrokerView(null); }}
           >
             <LuX />
           </button>
@@ -491,23 +539,32 @@ export default function CrmDashboardClient({
           {nav
             .filter((item) => item.roles.includes(role))
             .map((item) => (
+              <Fragment key={item.label}>
               <Link
-                key={item.label}
                 href={item.label === "Dashboard" ? `/admin/crm-dashboard?office=${officeCode}`
                   : item.href.startsWith("/admin/collections/central-leads")
                     ? `${item.href}${item.href.includes("?") ? "&" : "?"}where%5Boffice%5D%5Bequals%5D=${encodeURIComponent(officeId)}`
                     : item.href}
-                className={`crm-nav__link${item.label === "Dashboard" ? " crm-nav__link--active" : ""}`}
+                className={`crm-nav__link${item.label === "Dashboard" && brokerView === null ? " crm-nav__link--active" : ""}`}
                 title={collapsed ? item.label : undefined}
-                onClick={() => setDrawer(false)}
+                onClick={() => { setDrawer(false); setBrokerView(null); }}
               >
                 <item.icon aria-hidden="true" />
                 <span>{item.label}</span>
-                {item.label === "Dashboard" && (
+                {item.label === "Dashboard" && brokerView === null && (
                   <span className="crm-nav__active-dot" />
                 )}
               </Link>
+              {item.label === "Leads" && (
+                <button type="button" className="crm-nav__link" title={collapsed ? "Add Lead" : undefined}
+                  aria-label="Add Lead"
+                  onClick={() => { setDrawer(false); setAddLeadOpen(true); }}>
+                  <LuPlus aria-hidden="true" /><span>Add Lead</span>
+                </button>
+              )}
+              </Fragment>
             ))}
+          {brokerManagementEnabled && <BrokerManagement role={role} currentOffice={officeId} officeName={officeName} target={brokerTarget} activeView={brokerView} onNavigate={(view) => { setBrokerView(view); setDrawer(false); }} />}
         </nav>
         <div className="crm-sidebar__bottom">
           <div className="crm-sidebar__scope">
@@ -528,6 +585,7 @@ export default function CrmDashboardClient({
           </button>
         </div>
       </aside>
+      {addLeadOpen && <ManualLeadForm brokerEnabled={brokerLeadCreationEnabled} onClose={() => setAddLeadOpen(false)} role={role} currentOfficeId={officeId} />}
       <div className="crm-main">
         <header className="crm-topbar">
           <div className="crm-topbar__left">
@@ -541,7 +599,7 @@ export default function CrmDashboardClient({
             </button>
             <div className="crm-topbar__breadcrumb">
               Workspace <LuChevronRight aria-hidden="true" />{" "}
-              <strong>Dashboard</strong>
+              <strong>{brokerView === null ? "Dashboard" : "Broker Management"}</strong>
             </div>
           </div>
           <div className="crm-topbar__actions">
@@ -568,11 +626,12 @@ export default function CrmDashboardClient({
           </div>
         </header>
         {logoutError && <p className="crm-logout-error" role="alert">{logoutError}</p>}
-        <main className="crm-content" id="crm-overview">
+        <main ref={setBrokerTarget} className="crm-content broker-workspace" id="crm-broker-workspace" hidden={brokerView === null} />
+        <main className="crm-content" id="crm-overview" hidden={brokerView !== null}>
           <div className="crm-page-heading">
             <div>
               <div className="crm-eyebrow">
-                <span /> {officeName.toUpperCase()} • SALES INTELLIGENCE
+                <span /> {officeName.toUpperCase()} • OMANA PROJECTS
               </div>
               <h1>{title}</h1>
               <p>{subtitle}</p>
@@ -673,6 +732,15 @@ export default function CrmDashboardClient({
                     {label}
                   </option>
                 ))}
+              </select>
+            </label>
+            <label>
+              Lead Priority
+              <select value={draft.priority} onChange={(event) => setDraft({ ...draft, priority: event.target.value })}>
+                <option value="">All priorities</option>
+                <option value="hot">Hot</option><option value="warm">Warm</option>
+                <option value="cold">Cold</option><option value="junk">Junk</option>
+                <option value="eoi-done">EOI Done</option><option value="booking-done">Booking Done</option>
               </select>
             </label>
             <label>
@@ -784,6 +852,13 @@ export default function CrmDashboardClient({
                   href="#crm-leads-section"
                   onClick={() => openLeadKpi("new")}
                 />
+                {(["hot", "warm", "cold", "junk", "eoi-done", "booking-done"] as const).map((priority) => (
+                  <Kpi key={priority} icon={priority === "junk" ? LuTrash2 : LuTarget}
+                    label={priority === "junk" ? "Junk Leads" : priority === "eoi-done" ? "EOI Done" : priority === "booking-done" ? "Booking Done" : `${priority[0].toUpperCase()}${priority.slice(1)} leads`}
+                    value={report.summary.priorities.find((item) => item.label === priority)?.count || 0}
+                    note="Lead Priority" tone={priority}
+                    href="#crm-leads-section" onClick={() => openLeadKpi(priority)} />
+                ))}
                 <Kpi
                   icon={LuTarget}
                   label="Converted leads"
@@ -816,15 +891,6 @@ export default function CrmDashboardClient({
                     value={roster.filter((person) => person.active).length}
                     note={`${officeName} office roster`}
                     href={salespeopleURL}
-                  />
-                )}
-                {contactURL && (
-                  <Kpi
-                    icon={LuMail}
-                    label="Contact messages"
-                    value={contactCount}
-                    note={`All dates · ${officeName}`}
-                    href={contactURL}
                   />
                 )}
                 <Kpi
@@ -1053,6 +1119,7 @@ export default function CrmDashboardClient({
                   </div>
                 )}
                 <div className="crm-table-card">
+                  {priorityError && <p className="crm-manual-error" role="alert">{priorityError}</p>}
                   <div className="crm-table-card__head">
                     <label className="crm-search">
                       <LuSearch aria-hidden="true" />
@@ -1087,13 +1154,16 @@ export default function CrmDashboardClient({
                     <table className="crm-table">
                       <thead>
                         <tr>
+                          <th>Created</th>
                           <th>Customer</th>
                           <th>Contact</th>
                           <th>Project</th>
                           <th>Source</th>
                           <th>Status</th>
+                          <th>Notes</th>
                           <th>Assigned to</th>
-                          <th>Created</th>
+                          <th>Last Updated</th>
+                          <th>History</th>
                           <th>Follow-up</th>
                           <th>Action</th>
                         </tr>
@@ -1101,6 +1171,7 @@ export default function CrmDashboardClient({
                       <tbody>
                         {visibleRows.map((row) => (
                           <tr key={row[0]}>
+                            <td>{formatDate(row[9])}</td>
                             <td>
                               <strong>{row[1] || "—"}</strong>
                             </td>
@@ -1110,15 +1181,21 @@ export default function CrmDashboardClient({
                             </td>
                             <td>{row[5] || row[4] || "—"}</td>
                             <td>{row[6] || "—"}</td>
-                            <td>
-                              <span
-                                className={`crm-status crm-status--${row[7] || "new"}`}
-                              >
-                                {statusLabels[row[7]] || row[7] || "New"}
-                              </span>
-                            </td>
+                            <td><select className={`crm-priority crm-priority--${row[13] || "unclassified"}`}
+                              aria-label={`Lead Priority for ${row[1] || "lead"}`} value={row[13] || "unclassified"}
+                              disabled={savingPriority === row[0]}
+                              onChange={(event) => void changePriority(row[0], event.target.value)}>
+                              <option value="hot">Hot</option><option value="warm">Warm</option>
+                              <option value="cold">Cold</option><option value="junk">Junk</option>
+                              <option value="eoi-done">EOI Done</option><option value="booking-done">Booking Done</option>
+                              <option value="unclassified" disabled>Select Status</option>
+                            </select></td>
+                            <td><NoteCell key={`${row[0]}:${row[12]}`} leadId={row[0]} note={row[11] || ""} onSaved={refreshLeadRows} /></td>
                             <td>{row[8] || "Unassigned"}</td>
-                            <td>{formatDate(row[9])}</td>
+                            <td>{historyCountsReady ? ist(historyCounts[row[0]]?.lastAt) : "—"}</td>
+                            <td><button type="button" className="crm-history-link crm-history-link--count" onClick={() => setHistoryLeadId(row[0])}>
+                              <LuActivity aria-hidden="true" /> {historyCountsReady ? `${historyCounts[row[0]]?.count ?? 0} ${(historyCounts[row[0]]?.count ?? 0) === 1 ? "update" : "updates"}` : "History"}
+                            </button></td>
                             <td>{formatDate(row[10])}</td>
                             <td>
                               <Link
@@ -1172,61 +1249,9 @@ export default function CrmDashboardClient({
                 </div>
               </section>
 
-              <section
-                className="crm-activity-section"
-                aria-labelledby="crm-activity-heading"
-              >
-                <div className="crm-section-title">
-                  <div>
-                    <span className="crm-section-title__eyebrow">HISTORY</span>
-                    <h2 id="crm-activity-heading">Recent lead activity</h2>
-                  </div>
-                  <span>Latest authorized updates · all dates</span>
-                </div>
-                <div className="crm-table-card">
-                  {recentActivity.length ? (
-                    <div className="crm-table-scroll">
-                      <table className="crm-table">
-                        <thead>
-                          <tr>
-                            <th>Lead</th>
-                            <th>Activity</th>
-                            <th>By</th>
-                            <th>Details</th>
-                            <th>When</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {recentActivity.map((activity) => (
-                            <tr key={activity.id}>
-                              <td>
-                                <strong>{activity.lead}</strong>
-                              </td>
-                              <td>{activity.event.replaceAll("-", " ")}</td>
-                              <td>{activity.actor}</td>
-                              <td
-                                className="crm-activity-details"
-                                title={activity.details}
-                              >
-                                {activity.details}
-                              </td>
-                              <td>{formatDate(activity.date)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <div className="crm-empty">
-                      <LuActivity aria-hidden="true" />
-                      <strong>No recent activity</strong>
-                      <p>Lead updates will appear here when available.</p>
-                    </div>
-                  )}
-                </div>
-              </section>
+              {role !== "salesperson" && <RecentLeadUpdates key={officeCode} officeCode={officeCode} role={role} onViewHistory={setHistoryLeadId} />}
 
-              <section
+              {role !== "salesperson" && <section
                 className="crm-reports"
                 id="crm-reports"
                 aria-labelledby="crm-reports-heading"
@@ -1268,13 +1293,64 @@ export default function CrmDashboardClient({
                     </a>
                   </div>
                 </div>
-              </section>
+              </section>}
             </>
           ) : null}
         </main>
       </div>
+      {historyLeadId && <LeadHistoryDrawer key={historyLeadId} leadId={historyLeadId} onClose={() => setHistoryLeadId(null)} />}
     </div>
   );
+}
+
+function NoteCell({ leadId, note, onSaved }: { leadId: string; note: string; onSaved: () => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [draft, setDraft] = useState(note);
+  const [displayNote, setDisplayNote] = useState(note);
+  const [error, setError] = useState("");
+
+  async function save() {
+    if (saving) return;
+    if (draft === displayNote) { setEditing(false); return; }
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/central-leads/${encodeURIComponent(leadId)}`, {
+        method: "PATCH", credentials: "same-origin", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: draft }),
+      });
+      if (!response.ok) throw new Error("Notes could not be saved for this lead.");
+      setDisplayNote(draft);
+      setEditing(false);
+      setExpanded(false);
+      onSaved();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Notes could not be saved.");
+    } finally { setSaving(false); }
+  }
+
+  if (editing) return <div className="crm-note crm-note--editing">
+    <label className="crm-visually-hidden" htmlFor={`crm-note-${leadId}`}>Edit notes</label>
+    <textarea id={`crm-note-${leadId}`} value={draft} onChange={(event) => setDraft(event.target.value)} rows={3} disabled={saving} />
+    {error && <span className="crm-note__error" role="alert">{error}</span>}
+    <div className="crm-note__actions">
+      <button type="button" onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save"}</button>
+      <button type="button" onClick={() => { setDraft(displayNote); setError(""); setEditing(false); }} disabled={saving}>Cancel</button>
+    </div>
+  </div>;
+
+  const preview = displayNote.slice(0, 100).replace(/\s+\S*$/, "") || displayNote.slice(0, 100);
+  return <div className="crm-note crm-note--display">
+    <div className="crm-note__content">
+      {displayNote ? <span>{displayNote.length <= 100 || expanded ? displayNote : `${preview}…`}</span> : <span className="crm-note__empty">No notes</span>}
+      <button type="button" className="crm-note__edit" aria-label={displayNote ? "Edit notes" : "Add notes"}
+        title={displayNote ? "Edit notes" : "Add notes"} onClick={() => { setDraft(displayNote); setError(""); setEditing(true); }}><LuPencil aria-hidden="true" /></button>
+    </div>
+    {displayNote.length > 100 && <button type="button" className="crm-note__toggle" onClick={() => setExpanded(!expanded)}
+      aria-expanded={expanded}>{expanded ? "Read less" : "Read more"}</button>}
+  </div>;
 }
 
 function Kpi({
@@ -1290,7 +1366,7 @@ function Kpi({
   label: string;
   value: string | number;
   note: string;
-  tone?: "urgent";
+  tone?: "urgent" | "hot" | "warm" | "cold" | "junk" | "eoi-done" | "booking-done";
   href: string;
   onClick?: () => void;
 }) {

@@ -1,0 +1,45 @@
+import { getPayload } from 'payload';
+import config from '../../payload.config';
+import { assignedTeamScope, isSuperAdmin, relationshipId } from '../crm/access';
+import { brokerScope, type BrokerActor } from './policy';
+import {brokerDeploymentMode} from './deployment-policy';
+
+export async function brokerContext(request: Request) {
+  if (!brokerDeploymentMode(process.env)) throw new Error('Broker registration is not enabled for this deployment');
+  const payload = await getPayload({ config });
+  const { user } = await payload.auth({ headers: request.headers });
+  if (!user) return null;
+  const actor = user as BrokerActor;
+  const scope = brokerScope(actor);
+  if (!scope) return null;
+  if (actor.role === 'team-leader' && !await assignedTeamScope(actor as Parameters<typeof assignedTeamScope>[0], payload)) return null;
+  const connection = payload.db.connection;
+  if (!connection?.db) throw new Error('Database unavailable');
+  const objectId = (value: string) => new connection.base.Types.ObjectId(value);
+  const filter = Object.fromEntries(Object.entries(scope).map(([k,v]) => [k,objectId(String(v))]));
+  return { payload, actor, filter, db: connection.db, objectId, client: connection.getClient() };
+}
+export function sameOrigin(request: Request) { return request.headers.get('origin') === new URL(request.url).origin; }
+export const privateHeaders = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
+export async function brokerAssignment(state: NonNullable<Awaited<ReturnType<typeof brokerContext>>>, input: {office?:string; team?:string; assignedSalesperson?:string}) {
+  const {actor, db, objectId} = state;
+  const admin = isSuperAdmin(actor);
+  const office = admin ? input.office : relationshipId(actor.office);
+  const team = admin ? input.team : relationshipId(actor.team);
+  const person = actor.role === 'salesperson' ? String(actor.id) : input.assignedSalesperson;
+  if (![office,team,person].every(v => v && /^[a-f\d]{24}$/i.test(v))) return null;
+  const mapping = { office: objectId(office!), team: objectId(team!), assignedSalesperson: objectId(person!) };
+  const [officeRecord, teamRecord, userRecord] = await Promise.all([
+    db.collection('crm-offices').findOne({_id:mapping.office,active:true}),
+    db.collection('crm-teams').findOne({_id:mapping.team,office:mapping.office,active:true,salespeople:mapping.assignedSalesperson,...(actor.role==='team-leader'?{teamLeader:objectId(String(actor.id))}:{})}),
+    db.collection('users').findOne({_id:mapping.assignedSalesperson,office:mapping.office,team:mapping.team,role:'salesperson',active:true,eligibleForAssignment:true}),
+  ]);
+  return officeRecord && teamRecord && userRecord ? mapping : null;
+}
+
+export async function brokerDatabase() {
+  if(!brokerDeploymentMode(process.env))throw Error('Broker registration is not enabled for this deployment');
+  const payload=await getPayload({config});const connection=payload.db.connection;
+  if(!connection?.db)throw Error('Database unavailable');
+  return {db:connection.db,client:connection.getClient(),objectId:(id?:string)=>new connection.base.Types.ObjectId(id)};
+}

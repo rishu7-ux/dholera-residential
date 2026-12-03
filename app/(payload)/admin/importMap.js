@@ -10,6 +10,11 @@ import { BoldFeatureClient as BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864
 import { ItalicFeatureClient as ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { HeadingFeatureClient as HeadingFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { ParagraphFeatureClient as ParagraphFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
+import { OmanaSettingsBrand as OmanaSettingsBrand_edad8ea324bbeb9d3262db42f7c81ec5 } from '../../../components/admin/OmanaAdminBrand.tsx'
+import { OmanaIcon as OmanaIcon_edad8ea324bbeb9d3262db42f7c81ec5 } from '../../../components/admin/OmanaAdminBrand.tsx'
+import { OmanaLogo as OmanaLogo_edad8ea324bbeb9d3262db42f7c81ec5 } from '../../../components/admin/OmanaAdminBrand.tsx'
+import { OmanaLoginFooter as OmanaLoginFooter_edad8ea324bbeb9d3262db42f7c81ec5 } from '../../../components/admin/OmanaAdminBrand.tsx'
+import { default as default_c0ee021da3b908e4b58d6cc1532e0043 } from '../../../components/admin/OmanaLoginIntro.tsx'
 import { default as default_d374d754f78623fa87a90cc31dd628f7 } from '../../../components/admin/CrmNavLink.tsx'
 import { default as default_10e3e0dc036216a7e9d97284f0bd9a86 } from '../../../components/admin/ResidentialNavLink.tsx'
 import { default as default_5fe6fd1180fefb2659a45e3748bae57e } from '../../../components/admin/OmanaNavLink.tsx'
@@ -40,6 +45,11 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#ItalicFeatureClient": ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#HeadingFeatureClient": HeadingFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#ParagraphFeatureClient": ParagraphFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
+  "/components/admin/OmanaAdminBrand.tsx#OmanaSettingsBrand": OmanaSettingsBrand_edad8ea324bbeb9d3262db42f7c81ec5,
+  "/components/admin/OmanaAdminBrand.tsx#OmanaIcon": OmanaIcon_edad8ea324bbeb9d3262db42f7c81ec5,
+  "/components/admin/OmanaAdminBrand.tsx#OmanaLogo": OmanaLogo_edad8ea324bbeb9d3262db42f7c81ec5,
+  "/components/admin/OmanaAdminBrand.tsx#OmanaLoginFooter": OmanaLoginFooter_edad8ea324bbeb9d3262db42f7c81ec5,
+  "/components/admin/OmanaLoginIntro.tsx#default": default_c0ee021da3b908e4b58d6cc1532e0043,
   "/components/admin/CrmNavLink.tsx#default": default_d374d754f78623fa87a90cc31dd628f7,
   "/components/admin/ResidentialNavLink.tsx#default": default_10e3e0dc036216a7e9d97284f0bd9a86,
   "/components/admin/OmanaNavLink.tsx#default": default_5fe6fd1180fefb2659a45e3748bae57e,

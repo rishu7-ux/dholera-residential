@@ -1,5 +1,5 @@
 export type DashboardRole = "super-admin" | "team-leader" | "salesperson";
-export type LeadKpiView = "total" | "today" | "new" | "converted" | "pending" | "overdue" | "conversion";
+export type LeadKpiView = "total" | "today" | "new" | "converted" | "pending" | "overdue" | "conversion" | "hot" | "warm" | "cold" | "junk" | "eoi-done" | "booking-done" | "unclassified";
 
 type Scope = {
   role: DashboardRole;
@@ -34,6 +34,7 @@ export function leadRowsForKpi(rows: readonly string[][], view: LeadKpiView | nu
   if (!view || view === "total" || view === "today") return [...rows];
   return rows.filter((row) => {
     const status = row[7];
+    if (["hot", "warm", "cold", "junk", "eoi-done", "booking-done", "unclassified"].includes(view)) return (row[13] || "unclassified") === view;
     if (view === "new") return status === "new";
     if (view === "converted" || view === "conversion") return status === "converted";
     if (status === "converted" || status === "lost") return false;

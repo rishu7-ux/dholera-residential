@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 import { withPayload } from "@payloadcms/next/withPayload";
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: {
+    "/api/broker-registration/empanelment-form": ["./private/broker/*.pdf"],
+  },
   experimental: {
     agentUpgrade: "security",
   },

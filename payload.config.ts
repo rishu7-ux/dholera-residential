@@ -1,3 +1,4 @@
+import { Brokers, BrokerActivities, BrokerPrivate, BrokerDocuments, BrokerCounters } from "./collections/Brokers";
 import { buildConfig } from "payload";
 import type { CollectionConfig } from "payload";
 import { mongooseAdapter } from "@payloadcms/db-mongodb";
@@ -657,10 +658,37 @@ export default buildConfig({
      ADMIN
   ===================================================== */
 
+  i18n: {
+    translations: {
+      en: {
+        general: { email: "Email Address" },
+        authentication: { login: "Sign In", forgotPasswordQuestion: "Forgot Password?" },
+      },
+    },
+  },
+
   admin: {
     user: Users.slug,
+    meta: {
+      title: "Omana Projects CRM",
+      titleSuffix: "",
+      icons: [{ rel: "icon", url: "/images/omana-projects-crm-logo.jpeg", type: "image/jpeg" }],
+      defaultOGImageType: "off",
+      openGraph: {
+        title: "Omana Projects CRM",
+        siteName: "Omana Projects CRM",
+        description: "Omana Projects Customer Relationship Management",
+      },
+    },
 
     components: {
+      graphics: {
+        Logo: "/components/admin/OmanaAdminBrand.tsx#OmanaLogo",
+        Icon: "/components/admin/OmanaAdminBrand.tsx#OmanaIcon",
+      },
+      beforeLogin: ["/components/admin/OmanaLoginIntro.tsx#default"],
+      afterLogin: ["/components/admin/OmanaAdminBrand.tsx#OmanaLoginFooter"],
+      settingsMenu: ["/components/admin/OmanaAdminBrand.tsx#OmanaSettingsBrand"],
       beforeNavLinks: [
         "/components/admin/CrmNavLink.tsx#default",
         "/components/admin/ResidentialNavLink.tsx#default",
@@ -674,7 +702,7 @@ export default buildConfig({
           Component: "/components/admin/CrmDashboard.tsx#default",
           path: "/crm-dashboard",
           exact: true,
-          meta: { title: "Sales CRM" },
+          meta: { title: "Omana Projects CRM" },
         },
         residentialDashboard: {
           Component:
@@ -756,6 +784,11 @@ export default buildConfig({
 
   collections: [
     Users,
+    Brokers,
+    BrokerActivities,
+    BrokerPrivate,
+    BrokerDocuments,
+    BrokerCounters,
     CrmOffices,
     CrmTeams,
     CentralLeads,

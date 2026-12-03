@@ -5,6 +5,7 @@ export type CrmRole = "super-admin" | "team-leader" | "salesperson";
 type CrmUser = {
   id?: string | number;
   role?: CrmRole | string | null;
+  active?: boolean | null;
   office?: string | number | { id?: string | number } | null;
   team?: string | number | { id?: string | number } | null;
 };
@@ -174,22 +175,8 @@ export const crmLeadUpdate: Access = crmLeadRead;
 export const crmActivityRead: Access = async ({ req }) => {
   const user = req.user as CrmUser | null;
   if (!user) return false;
-  if (isSuperAdmin(user)) return true;
-  if (user.role === "team-leader") {
-    const scope = await assignedTeamScope(user, req.payload);
-    return scope ? scope.where : false;
-  }
-  if (user.role === "salesperson") {
-    const office = relationshipId(user.office);
-    const team = relationshipId(user.team);
-    return user.id && office && team
-      ? ({ and: [
-          { office: { equals: office } },
-          { team: { equals: team } },
-          { assignedSalesperson: { equals: String(user.id) } },
-        ] } as Where)
-      : false;
-  }
-  return false;
+  // Activity snapshots retain the *previous* assignee. Non-admin history must
+  // pass the current lead access check in /api/crm/activity-history instead.
+  return user.active !== false && isSuperAdmin(user);
 };
 export const superAdminField: FieldAccess = ({ req }) => isSuperAdmin(req.user as CrmUser);

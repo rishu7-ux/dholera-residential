@@ -68,6 +68,11 @@ export interface Config {
   blocks: {};
   collections: {
     users: User;
+    'crm-brokers': CrmBroker;
+    'crm-broker-activities': CrmBrokerActivity;
+    'crm-broker-private': CrmBrokerPrivate;
+    'crm-broker-documents': CrmBrokerDocument;
+    'crm-broker-counters': CrmBrokerCounter;
     'crm-offices': CrmOffice;
     'crm-teams': CrmTeam;
     'central-leads': CentralLead;
@@ -102,6 +107,11 @@ export interface Config {
   collectionsJoins: {};
   collectionsSelect: {
     users: UsersSelect<false> | UsersSelect<true>;
+    'crm-brokers': CrmBrokersSelect<false> | CrmBrokersSelect<true>;
+    'crm-broker-activities': CrmBrokerActivitiesSelect<false> | CrmBrokerActivitiesSelect<true>;
+    'crm-broker-private': CrmBrokerPrivateSelect<false> | CrmBrokerPrivateSelect<true>;
+    'crm-broker-documents': CrmBrokerDocumentsSelect<false> | CrmBrokerDocumentsSelect<true>;
+    'crm-broker-counters': CrmBrokerCountersSelect<false> | CrmBrokerCountersSelect<true>;
     'crm-offices': CrmOfficesSelect<false> | CrmOfficesSelect<true>;
     'crm-teams': CrmTeamsSelect<false> | CrmTeamsSelect<true>;
     'central-leads': CentralLeadsSelect<false> | CentralLeadsSelect<true>;
@@ -229,6 +239,114 @@ export interface CrmTeam {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "crm-brokers".
+ */
+export interface CrmBroker {
+  id: string;
+  name: string;
+  agencyName: string;
+  email: string;
+  phone: string;
+  office: string | CrmOffice;
+  team: string | CrmTeam;
+  assignedSalesperson: string | User;
+  status: 'invited' | 'in-progress' | 'registered' | 'submitted' | 'pending-verification' | 'approved' | 'correction-required' | 'rejected';
+  brokerId?: string | null;
+  invitationExpiresAt?: string | null;
+  emailState?: ('queued' | 'sent' | 'failed') | null;
+  revision?: number | null;
+  submittedAt?: string | null;
+  registrationDetails?: Record<string, unknown> | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "crm-broker-activities".
+ */
+export interface CrmBrokerActivity {
+  id: string;
+  broker: string | CrmBroker;
+  actor?: (string | null) | User;
+  actorRole?: string | null;
+  type: string;
+  office: string | CrmOffice;
+  team: string | CrmTeam;
+  details?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "crm-broker-private".
+ */
+export interface CrmBrokerPrivate {
+  id: string;
+  broker: string | CrmBroker;
+  tokenHash?: string | null;
+  otpHash?: string | null;
+  sessionHash?: string | null;
+  tokenExpiresAt?: string | null;
+  otpExpiresAt?: string | null;
+  sessionExpiresAt?: string | null;
+  lastOtpAt?: string | null;
+  failedAttempts?: number | null;
+  draft?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "crm-broker-documents".
+ */
+export interface CrmBrokerDocument {
+  id: string;
+  broker: string | CrmBroker;
+  kind: string;
+  storageKey: string;
+  originalName?: string | null;
+  scanStatus?: ('quarantined' | 'clean' | 'infected' | 'failed' | 'unscanned') | null;
+  current?: boolean | null;
+  verifiedBy?: (string | null) | User;
+  verifiedAt?: string | null;
+  remarks?: string | null;
+  sha256?: string | null;
+  scanSha256?: string | null;
+  verifiedSha256?: string | null;
+  keyVersion?: string | null;
+  mime?: string | null;
+  byteLength?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "crm-broker-counters".
+ */
+export interface CrmBrokerCounter {
+  id: string;
+  sequence: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "central-leads".
  */
 export interface CentralLead {
@@ -243,7 +361,8 @@ export interface CentralLead {
     | 'dholera-estate-2'
     | 'dholeraestates'
     | 'dholeraindustrial';
-  leadType: 'enquiry' | 'contact' | 'google-ads' | 'chatbot';
+  leadType: 'enquiry' | 'contact' | 'google-ads' | 'chatbot' | 'manual';
+  broker?: (string | null) | CrmBroker;
   source: string;
   project?: string | null;
   message?: string | null;
@@ -262,6 +381,7 @@ export interface CentralLead {
   legacyCollection?: string | null;
   legacyId?: string | null;
   status: 'new' | 'contacted' | 'follow-up' | 'qualified' | 'converted' | 'lost';
+  priority?: ('hot' | 'warm' | 'cold' | 'junk' | 'eoi-done' | 'booking-done' | 'unclassified') | null;
   lastContactedAt?: string | null;
   nextFollowUpAt?: string | null;
   notes?: string | null;
@@ -288,7 +408,7 @@ export interface CrmActivity {
   team?: (string | null) | CrmTeam;
   assignedSalesperson?: (string | null) | User;
   actor?: (string | null) | User;
-  event: 'created' | 'assigned' | 'reassigned' | 'status-changed' | 'note-added' | 'follow-up-scheduled';
+  event: 'created' | 'assigned' | 'reassigned' | 'status-changed' | 'priority-changed' | 'note-added' | 'follow-up-scheduled' | 'lead-updated';
   details?:
     | {
         [k: string]: unknown;
@@ -861,6 +981,26 @@ export interface PayloadLockedDocument {
         value: string | User;
       } | null)
     | ({
+        relationTo: 'crm-brokers';
+        value: string | CrmBroker;
+      } | null)
+    | ({
+        relationTo: 'crm-broker-activities';
+        value: string | CrmBrokerActivity;
+      } | null)
+    | ({
+        relationTo: 'crm-broker-private';
+        value: string | CrmBrokerPrivate;
+      } | null)
+    | ({
+        relationTo: 'crm-broker-documents';
+        value: string | CrmBrokerDocument;
+      } | null)
+    | ({
+        relationTo: 'crm-broker-counters';
+        value: string | CrmBrokerCounter;
+      } | null)
+    | ({
         relationTo: 'crm-offices';
         value: string | CrmOffice;
       } | null)
@@ -1038,6 +1178,93 @@ export interface UsersSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "crm-brokers_select".
+ */
+export interface CrmBrokersSelect<T extends boolean = true> {
+  name?: T;
+  agencyName?: T;
+  email?: T;
+  phone?: T;
+  office?: T;
+  team?: T;
+  assignedSalesperson?: T;
+  status?: T;
+  brokerId?: T;
+  invitationExpiresAt?: T;
+  emailState?: T;
+  revision?: T;
+  submittedAt?: T;
+  registrationDetails?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "crm-broker-activities_select".
+ */
+export interface CrmBrokerActivitiesSelect<T extends boolean = true> {
+  broker?: T;
+  actor?: T;
+  actorRole?: T;
+  type?: T;
+  office?: T;
+  team?: T;
+  details?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "crm-broker-private_select".
+ */
+export interface CrmBrokerPrivateSelect<T extends boolean = true> {
+  broker?: T;
+  tokenHash?: T;
+  otpHash?: T;
+  sessionHash?: T;
+  tokenExpiresAt?: T;
+  otpExpiresAt?: T;
+  sessionExpiresAt?: T;
+  lastOtpAt?: T;
+  failedAttempts?: T;
+  draft?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "crm-broker-documents_select".
+ */
+export interface CrmBrokerDocumentsSelect<T extends boolean = true> {
+  broker?: T;
+  kind?: T;
+  storageKey?: T;
+  originalName?: T;
+  scanStatus?: T;
+  current?: T;
+  verifiedBy?: T;
+  verifiedAt?: T;
+  remarks?: T;
+  sha256?: T;
+  scanSha256?: T;
+  verifiedSha256?: T;
+  keyVersion?: T;
+  mime?: T;
+  byteLength?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "crm-broker-counters_select".
+ */
+export interface CrmBrokerCountersSelect<T extends boolean = true> {
+  sequence?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "crm-offices_select".
  */
 export interface CrmOfficesSelect<T extends boolean = true> {
@@ -1070,6 +1297,7 @@ export interface CentralLeadsSelect<T extends boolean = true> {
   phone?: T;
   website?: T;
   leadType?: T;
+  broker?: T;
   source?: T;
   project?: T;
   message?: T;

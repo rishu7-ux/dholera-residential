@@ -658,3 +658,107 @@ table {
     font-size: 17px;
   }
 }
+/* Omana CRM sign-in. The form, errors, and auth routes are owned by Payload. */
+.login.template-minimal {
+  box-sizing: border-box;
+  min-height: 100svh;
+  padding: 28px 16px;
+  background: #faf9f7;
+  color: #201b18;
+}
+
+.login.template-minimal .template-minimal__wrap {
+  box-sizing: border-box;
+  max-width: 440px;
+  padding: clamp(24px, 6vw, 42px);
+  border: 1px solid #ece6e1;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 16px 46px rgb(52 38 29 / 8%);
+}
+
+.login .login__brand { margin-bottom: 12px; }
+.omana-admin-logo, .omana-admin-icon { object-fit: contain; }
+.omana-admin-icon { display: block; border-radius: 5px; }
+.omana-login-intro { margin-bottom: 24px; text-align: center; }
+.omana-login-intro p { margin: 0; color: #645a54; font-size: 0.93rem; }
+.omana-login-intro .omana-login-intro__product { margin-bottom: 22px; font-weight: 600; }
+.omana-login-intro h1 { margin: 0 0 8px; font-size: clamp(1.75rem, 5vw, 2.25rem); line-height: 1.15; letter-spacing: -0.035em; }
+
+.login .login__form { display: flex; flex-direction: column; gap: 16px; }
+.login .login__form__inputWrap { gap: 14px; margin: 0; }
+.login .login__form .field-label { color: #34261d; font-weight: 650; }
+.login .login__form .field-type__wrap { position: relative; }
+.login .login__form .field-type__wrap::before {
+  position: absolute;
+  z-index: 1;
+  top: 25px;
+  left: 13px;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
+  background: #756760;
+  mask: var(--omana-field-icon) center / contain no-repeat;
+  pointer-events: none;
+  content: "";
+}
+.login .login__form .email {
+  --omana-field-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Cpath d='m3 7 9 6 9-6'/%3E%3C/svg%3E");
+}
+.login .login__form .password {
+  --omana-field-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4m-4 4v2'/%3E%3C/svg%3E");
+}
+.login .login__form .field-type input {
+  height: 50px;
+  padding-inline: 41px 14px;
+  border-color: #d9d0ca;
+  background: #fff;
+  color: #201b18;
+  font-size: 16px;
+  box-shadow: none;
+}
+.login .login__form .password input { padding-inline-end: 52px; }
+.login .login__form .field-type input:focus-visible,
+.login .login__form .omana-login-password-toggle:focus-visible,
+.login .login__form a:focus-visible,
+.login .login__form button[type="submit"]:focus-visible {
+  outline: 2px solid #a43d00;
+  outline-offset: 2px;
+}
+.omana-login-password-toggle {
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #645a54;
+  cursor: pointer;
+}
+.omana-login-password-toggle:hover { background: #f7f3ef; color: #201b18; }
+.omana-login-password-toggle svg { width: 19px; height: 19px; }
+.login .login__form .form-submit { width: 100%; }
+.login .login__form .btn--style-primary {
+  width: 100%;
+  min-height: 50px;
+  margin: 0;
+  border-color: #bd4700 !important;
+  background: #bd4700 !important;
+  color: #fff;
+  font-weight: 750;
+}
+.login .login__form .btn--style-primary:hover { border-color: #a43d00 !important; background: #a43d00 !important; }
+.login .login__form > a {
+  align-self: center;
+  color: #96400b;
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+.omana-login-footer { margin: 24px 0 0; border-top: 1px solid #eee9e5; padding-top: 16px; color: #645a54; text-align: center; font-size: 0.78rem; }
+.omana-settings-brand { display: grid; gap: 10px; padding: 10px 12px; }
+.omana-settings-brand__identity { display: flex; gap: 8px; align-items: center; }

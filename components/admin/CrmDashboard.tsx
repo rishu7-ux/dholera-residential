@@ -1,3 +1,4 @@
+import {brokerDeploymentMode} from '../../lib/brokers/deployment-policy';
 import type { AdminViewServerProps } from "payload";
 import Link from "next/link";
 import CrmDashboardClient from "./CrmDashboardClient";
@@ -11,14 +12,6 @@ type CrmUser = {
   name?: string | null;
   office?: string | number | { id?: string | number } | null;
   team?: string | number | { id?: string | number } | null;
-};
-type CrmActivity = {
-  id: string | number;
-  event?: string | null;
-  createdAt?: string | null;
-  details?: Record<string, unknown> | null;
-  lead?: string | number | { id: string | number; name?: string | null } | null;
-  actor?: string | number | { name?: string | null } | null;
 };
 
 export default async function CrmDashboard({
@@ -121,54 +114,10 @@ export default async function CrmDashboard({
       req: initPageResult.req,
     })
   ).totalDocs;
-  const activities = await payload.find({
-    collection: "crm-activities",
-    where:
-      user.role === "salesperson"
-        ? {
-            and: [
-              { office: { equals: office.id } },
-              { assignedSalesperson: { equals: user.id } },
-            ],
-          }
-        : user.role === "team-leader" && team
-          ? {
-              and: [
-                { office: { equals: office.id } },
-                { team: { equals: team.id } },
-              ],
-            }
-          : { office: { equals: office.id } },
-    limit: 8,
-    sort: "-createdAt",
-    depth: 1,
-    overrideAccess: false,
-    req: initPageResult.req,
-  });
-  const recentActivity = (activities.docs as CrmActivity[]).map((activity) => ({
-    id: String(activity.id),
-    event: activity.event || "Activity",
-    date: activity.createdAt || "",
-    lead:
-      activity.lead && typeof activity.lead === "object"
-        ? activity.lead.name || "Lead"
-        : "Lead",
-    actor:
-      activity.actor && typeof activity.actor === "object"
-        ? activity.actor.name || "Team member"
-        : "Team member",
-    details: activity.details
-      ? Object.entries(activity.details)
-          .map(
-            ([key, value]) =>
-              `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`,
-          )
-          .join(" · ")
-      : "—",
-  }));
-
   return (
     <CrmDashboardClient
+      brokerManagementEnabled={brokerDeploymentMode(process.env)!==null}
+      brokerLeadCreationEnabled={brokerDeploymentMode(process.env)==='preview'}
       officeId={String(office.id)}
       teamId={teamId}
       userId={String(user.id)}
@@ -184,7 +133,6 @@ export default async function CrmDashboard({
       name={user.name || "CRM user"}
       roster={roster}
       contactCount={contactCount}
-      recentActivity={recentActivity}
     />
   );
 }
