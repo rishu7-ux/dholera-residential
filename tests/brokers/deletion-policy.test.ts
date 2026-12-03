@@ -9,7 +9,7 @@ const old=new Date(now-400*86400000),expired=new Date(now-40*86400000);
 const broker={status:'invited',legalHold:false,invitationExpiresAt:expired,revision:1};
 const activity={createdAt:old};
 const policy=brokerRetentionPolicySchema.parse({version:'SYNTHETIC ONLY',approvedBy:'TEST',approvedAt:'2026-01-01T00:00:00.000Z',rules:{'expired-invitation':30,draft:30,rejected:90,terminated:180,replaced:7,unsafe:0},backupDispositionReference:'TEST',legalHoldProcedureReference:'TEST'});
-test('only an expired, cleared invitation beyond activity retention may be deleted',()=>{
+test('only an expired, cleared invitation may be deleted; audit remains retained',()=>{
  assert.equal(brokerDeletionBlocker(broker,null,0,0,activity,policy,now),null);
  assert.match(brokerDeletionBlocker(broker,null,0,0,activity,null,now)||'',/approved retention/);
  assert.match(brokerDeletionBlocker({...broker,legalHold:undefined},null,0,0,activity,policy,now)||'',/Legal hold/);
@@ -18,7 +18,7 @@ test('only an expired, cleared invitation beyond activity retention may be delet
  assert.match(brokerDeletionBlocker(broker,null,0,1,activity,policy,now)||'',/linked customer leads/);
  assert.match(brokerDeletionBlocker(broker,{draft:{name:'saved'}},0,0,activity,policy,now)||'',/draft/);
  assert.match(brokerDeletionBlocker({...broker,invitationExpiresAt:new Date(now-20*86400000)},null,0,0,activity,policy,now)||'',/retention period/);
- assert.match(brokerDeletionBlocker(broker,null,0,0,{createdAt:new Date(now-10*86400000)},policy,now)||'',/activity retention/);
+ assert.equal(brokerDeletionBlocker(broker,null,0,0,{createdAt:new Date(now-10*86400000)},policy,now),null);
 });
 test('in-progress and terminated registered brokers require their own retention clocks',()=>{
  assert.equal(brokerDeletionBlocker({...broker,status:'in-progress',updatedAt:old},{draft:{name:'saved'}},0,0,activity,policy,now),null);

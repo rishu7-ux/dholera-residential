@@ -32,7 +32,8 @@ try{
   await assert.rejects(remove(state,String(ids[index+2]),0),BrokerDeletionBlocked);
   assert.equal(await db.collection('central-leads').countDocuments({_id:leadId,broker:ids[index+2]}),1);
   assert.deepEqual(await remove(state,String(ids[index]),0),{ok:true});
-  for(const name of ['crm-brokers','crm-broker-private','crm-broker-activities'])assert.equal(await db.collection(name).countDocuments(name==='crm-brokers'?{_id:ids[index]}:{broker:ids[index]}),0);
+  for(const name of ['crm-brokers','crm-broker-private'])assert.equal(await db.collection(name).countDocuments(name==='crm-brokers'?{_id:ids[index]}:{broker:ids[index]}),0);
+  assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:ids[index]}),2);
  }
  console.log('PASS TEST Noida and Ahmedabad: eligible expired invitations deleted; retained documents and linked leads blocked');
 }finally{
