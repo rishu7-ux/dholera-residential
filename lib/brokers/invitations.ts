@@ -38,13 +38,17 @@ export async function revokeInvitation(state: State, brokerId: string, expectedR
 export async function resendInvitation(state: State, brokerId:string, revision:number, origin:string, deliver:BrokerDelivery=deliverBrokerMessage){
  const fresh=invitation(),session=state.client.startSession();let email='';
  try{await session.withTransaction(async()=>{
- const b=await state.db.collection('crm-brokers').findOneAndUpdate({...state.filter,_id:state.objectId(brokerId),revision,status:{$in:['invited','in-progress','registered','submitted','correction-required','approved','rejected']}},{$inc:{revision:1},$set:{invitationExpiresAt:fresh.expiresAt,emailState:'queued',updatedAt:new Date()}},{session,returnDocument:'after'});
- if(!b)throw Error('Application changed or access denied');email=String(b.email);
- const p=await state.db.collection('crm-broker-private').findOne({broker:b._id},{session});
+ const existing=await state.db.collection('crm-brokers').findOne({...state.filter,_id:state.objectId(brokerId),revision,status:{$in:['invited','in-progress']}},{session});
+ if(!existing)throw Error('Only incomplete registrations can receive a new invitation');
+ const p=await state.db.collection('crm-broker-private').findOne({broker:existing._id},{session});
+ if(!p)throw Error('Registration recovery unavailable');
  if(p?.lastInvitationAt && new Date(p.lastInvitationAt).getTime()>Date.now()-60000)throw Error('Wait one minute before resending');
- await state.db.collection('crm-broker-private').updateOne({broker:b._id},{$set:{tokenHash:fresh.tokenHash,tokenExpiresAt:fresh.expiresAt,failedAttempts:0,lastInvitationAt:new Date()},$unset:{otpHash:'',sessionHash:'',sessionExpiresAt:'',otpExpiresAt:''}},{session});
+ const b=await state.db.collection('crm-brokers').findOneAndUpdate({...state.filter,_id:existing._id,revision,status:{$in:['invited','in-progress']}},{$inc:{revision:1},$set:{invitationExpiresAt:fresh.expiresAt,emailState:'queued',updatedAt:new Date()}},{session,returnDocument:'after'});
+ if(!b)throw Error('Application changed or access denied');email=String(b.email);
+ await state.db.collection('crm-broker-private').updateOne({_id:p._id,broker:b._id},{$set:{tokenHash:fresh.tokenHash,tokenExpiresAt:fresh.expiresAt,failedAttempts:0,otpSendCount:0,lastInvitationAt:new Date()},$unset:{otpHash:'',sessionHash:'',sessionExpiresAt:'',otpExpiresAt:'',lastOtpAt:''}},{session});
  await state.db.collection('crm-broker-activities').insertOne({broker:b._id,office:b.office,team:b.team,actor:state.objectId(String(state.actor.id)),actorRole:state.actor.role||'super-admin',type:'invitation-resent',createdAt:new Date(),updatedAt:new Date()},{session});
  });}finally{await session.endSession()}
  const emailState=await deliver({to:email,kind:'invitation',value:brokerRegistrationLink(origin,fresh.token)});
- await state.db.collection('crm-brokers').updateOne({_id:state.objectId(brokerId),revision:revision+1},{$set:{emailState}});return {emailState};
+ await state.db.collection('crm-brokers').updateOne({_id:state.objectId(brokerId),revision:revision+1},{$set:{emailState}});
+ await state.db.collection('crm-broker-activities').insertOne({broker:state.objectId(brokerId),actor:state.objectId(String(state.actor.id)),actorRole:state.actor.role||'super-admin',type:'email-'+emailState,createdAt:new Date(),updatedAt:new Date()});return {emailState};
 }

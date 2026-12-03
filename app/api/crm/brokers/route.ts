@@ -1,5 +1,5 @@
 import { relationshipId } from '../../../../lib/crm/access';
-import { createInvitation } from '../../../../lib/brokers/invitations';
+import { createInvitation, resendInvitation } from '../../../../lib/brokers/invitations';
 import { inviteSchema, documentReleaseGates } from '../../../../lib/brokers/policy';
 import { brokerContext, brokerAssignment, sameOrigin, privateHeaders as headers } from '../../../../lib/brokers/runtime';
 export const runtime = 'nodejs';
@@ -55,7 +55,10 @@ export async function POST(request: Request) {
     const raw=await request.text();if(raw.length>4000)return Response.json({error:'Form too large'},{status:413,headers});
     const parsed=inviteSchema.safeParse(JSON.parse(raw));if(!parsed.success)return Response.json({error:'Check name, agency, email and mobile number'},{status:400,headers});
     const mapping=await brokerAssignment(state,parsed.data);if(!mapping)return Response.json({error:'Eligible office, team and salesperson required'},{status:403,headers});
+    const existing=await state.db.collection('crm-brokers').find({$or:[{email:parsed.data.email},{phone:parsed.data.phone}]},{projection:{_id:1,email:1,phone:1,office:1,team:1,assignedSalesperson:1,status:1,brokerId:1,revision:1}}).limit(2).toArray();
+    if(existing.length){const broker=existing[0];if(existing.length!==1||broker.email!==parsed.data.email||broker.phone!==parsed.data.phone||!broker.office?.equals(mapping.office)||!broker.team?.equals(mapping.team)||!broker.assignedSalesperson?.equals(mapping.assignedSalesperson)||!['invited','in-progress'].includes(broker.status)||broker.brokerId)return Response.json({error:'This contact already has an application. Ask the assigned salesperson to review it.'},{status:409,headers});
+      try{const result=await resendInvitation(state,String(broker._id),broker.revision,new URL(request.url).origin);return Response.json({id:String(broker._id),message:result.emailState==='failed'?'Existing application retained, but email delivery failed. Retry after one minute.':'Existing incomplete registration retained; a fresh invitation has been '+result.emailState+'.'},{headers});}catch{return Response.json({error:'Invitation was recently sent or the application changed. Refresh and retry after one minute.'},{status:409,headers})}}
     const id=await createInvitation(state,parsed.data,mapping,new URL(request.url).origin);
     return Response.json({id,message:'Invitation saved. See the email delivery status in the broker list.'},{status:201,headers});
-  }catch(error){if(error && typeof error==='object' && 'code' in error && error.code===11000)return Response.json({error:'An application already exists for this contact. Contact your team leader.'},{status:409,headers});return Response.json({error:'Invitation unavailable. No email was sent.'},{status:503,headers});}
+  }catch(error){if(error && typeof error==='object' && 'code' in error && error.code===11000)return Response.json({error:'An application already exists. Open its details to resend if registration is incomplete.'},{status:409,headers});return Response.json({error:'Invitation unavailable. No email was sent.'},{status:503,headers});}
 }
