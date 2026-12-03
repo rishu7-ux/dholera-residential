@@ -37,8 +37,12 @@ try{
   assert.deepEqual((await db.collection('crm-broker-private').findOne({broker}))?.draft,{name:'SYNTHETIC SAVED DRAFT',address:'TEST ONLY'});
   assert.equal((await db.collection('crm-brokers').findOne({_id:broker}))?.emailState,'failed');
   assert.equal(await db.collection('crm-brokers').countDocuments({email:input.email}),1);
+  await db.collection('crm-broker-private').updateOne({broker},{$set:{lastInvitationAt:new Date(0)}});
+  const simultaneous=await Promise.allSettled([resendInvitation(state,id,3,'https://synthetic.example.invalid',mail),resendInvitation(state,id,3,'https://synthetic.example.invalid',mail)]);
+  assert.equal(simultaneous.filter(result=>result.status==='fulfilled').length,1);
+  assert.equal(await db.collection('crm-brokers').countDocuments({email:input.email}),1);
   await db.collection('crm-brokers').updateOne({_id:broker},{$set:{status:'registered',brokerId:'SYNTHETIC-'+officeCode.toUpperCase()+'-'+suffix}});
-  await assert.rejects(resendInvitation(state,id,3,'https://synthetic.example.invalid',mail));
+  await assert.rejects(resendInvitation(state,id,4,'https://synthetic.example.invalid',mail));
   console.log(officeCode+' recovery PASS: expired token, single concurrent OTP, preserved owner, no duplicate, registered blocked');
  }
 }finally{
