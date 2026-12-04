@@ -90,32 +90,56 @@ export function instantBrokerDeletionBlocker(broker:RecordData,privateRecord:Rec
  return null;
 }
 
-export function createInstantBrokerDeletion(loadPolicy:()=>RegisteredBrokerDeletionPolicy|null){return async function deleteBrokerImmediately(state:State,id:string,revision:number){
+/** Proposed extension only: company approval must explicitly cover live Atlas
+ * ciphertext removal and separately retained backup copies before activation. */
+export type BrokerDocumentDeletionPolicy={version:string;approvedBy:string;approvedAt:string;officeIds:string[];registrationPolicyVersion:string;deleteAtlasCiphertext:true;backupDisposition:'existing-approved-backup-retention'};
+export function approvedBrokerDocumentDeletionPolicy():BrokerDocumentDeletionPolicy|null{return null;}
+export function brokerDocumentCascadeBlocker(broker:RecordData,documents:RecordData[],registrationPolicy:RegisteredBrokerDeletionPolicy|null,policy:BrokerDocumentDeletionPolicy|null,now=Date.now()):string|null{
+ if(!documents.length)return null;
+ if(!['registered','submitted'].includes(String(broker.status))||!registeredBrokerDeletionPermitted(broker.office,registrationPolicy,now))return 'This broker has retained documents and cannot be deleted.';
+ if(!policy||!policy.version?.trim()||!policy.approvedBy?.trim()||!Number.isFinite(Date.parse(policy.approvedAt))||Date.parse(policy.approvedAt)>now||!Array.isArray(policy.officeIds)||!policy.officeIds.includes(String(broker.office))||policy.registrationPolicyVersion!==registrationPolicy?.version||policy.deleteAtlasCiphertext!==true||policy.backupDisposition!=='existing-approved-backup-retention')return 'Company approval for permanent deletion of associated broker documents is required.';
+ for(const document of documents){
+  if(document.legalHold!=null&&document.legalHold!==false||(document.retentionProtected!=null&&document.retentionProtected!==false))return 'A broker document is subject to legal hold or protected retention.';
+  for(const field of ['mandatoryRetentionUntil','retentionUntil'])if(document[field]!=null){const until=date(document[field]);if(!Number.isFinite(until)||until>now)return 'Mandatory document retention has not ended.';}
+  // Only the existing private Atlas storage is covered. Unknown/external storage
+  // must never leave an orphaned sensitive object after a database-only delete.
+  if(document.storageKey!==String(document._id)||document.encryptionVersion!==1||String(document.office)!==String(broker.office)||String(document.team)!==String(broker.team))return 'Document storage or office scope requires review before deletion.';
+ }
+ return null;
+}
+
+export function createInstantBrokerDeletion(loadPolicy:()=>RegisteredBrokerDeletionPolicy|null,loadDocumentPolicy:()=>BrokerDocumentDeletionPolicy|null=approvedBrokerDocumentDeletionPolicy){return async function deleteBrokerImmediately(state:State,id:string,revision:number){
  if(!isSuperAdmin(state.actor)||state.actor.active===false)throw new BrokerDeletionBlocked('Super Admin access required.');
  if(!/^[a-f\d]{24}$/i.test(id)||!Number.isInteger(revision)||revision<0)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
  const brokerId=state.objectId(id),session=state.client.startSession();
  try{return await session.withTransaction(async()=>{
   const broker=await state.db.collection('crm-brokers').findOne({_id:brokerId,revision},{session});
   if(!broker)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
-  const privateRecord=await state.db.collection('crm-broker-private').findOne({broker:brokerId},{session,projection:{legalHold:1,retentionProtected:1,mandatoryRetentionUntil:1,retentionUntil:1}});
-  const documentCount=await state.db.collection('crm-broker-documents').countDocuments({broker:brokerId},{session});
+  const privateRecords=await state.db.collection('crm-broker-private').find({broker:{$in:[brokerId,id]}},{session,projection:{legalHold:1,retentionProtected:1,mandatoryRetentionUntil:1,retentionUntil:1}}).toArray();
+  const documentFilter={broker:{$in:[brokerId,id]}};
+  const documents=await state.db.collection('crm-broker-documents').find(documentFilter,{session,projection:{_id:1,office:1,team:1,storageKey:1,encryptionVersion:1,legalHold:1,retentionProtected:1,mandatoryRetentionUntil:1,retentionUntil:1}}).toArray();
   const leadCount=await state.db.collection('central-leads').countDocuments({broker:{$in:[brokerId,id]}},{session});
-  const linkedActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:brokerId,type:'lead-linked'},{session});
-  const heldActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:brokerId,legalHold:true},{session});
+  const linkedActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:{$in:[brokerId,id]},type:'lead-linked'},{session});
+  const heldActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:{$in:[brokerId,id]},legalHold:true},{session});
   if(heldActivity)throw new BrokerDeletionBlocked('Legal hold clearance is required before deletion.');
-  const policy=loadPolicy();
-  const blocked=instantBrokerDeletionBlocker(broker,privateRecord,documentCount,leadCount+linkedActivity,Date.now(),policy);
-  if(blocked)throw new BrokerDeletionBlocked(blocked);
+  const policy=loadPolicy(),documentPolicy=loadDocumentPolicy();
+  const documentBlocked=brokerDocumentCascadeBlocker(broker,documents,policy,documentPolicy);
+  if(documentBlocked)throw new BrokerDeletionBlocked(documentBlocked);
+  for(const privateRecord of privateRecords.length?privateRecords:[null]){
+   const blocked=instantBrokerDeletionBlocker(broker,privateRecord,0,leadCount+linkedActivity,Date.now(),policy);
+   if(blocked)throw new BrokerDeletionBlocked(blocked);
+  }
   const termination=['registered','submitted'].includes(String(broker.status));
   const deleted=await state.db.collection('crm-brokers').deleteOne({_id:brokerId,revision,status:broker.status,legalHold:{$in:[false,null]}},{session});
   if(deleted.deletedCount!==1)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
-  await state.db.collection('crm-broker-private').deleteMany({broker:brokerId},{session});
+  if(documents.length){const removed=await state.db.collection('crm-broker-documents').deleteMany(documentFilter,{session});if(removed.deletedCount!==documents.length)throw new BrokerDeletionBlocked('Broker documents changed. Refresh and try again.');}
+  await state.db.collection('crm-broker-private').deleteMany({broker:{$in:[brokerId,id]}},{session});
   const now=new Date();
   const actor=state.objectId(String(state.actor.id));
   if(termination&&!broker.relationshipTerminatedAt){
    await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor,actorRole:'super-admin',type:'relationship-terminated',details:{reason:'Super Admin confirmed junk, fake or test registration',policyVersion:policy!.version,policyApprovedBy:policy!.approvedBy,policyApprovedAt:policy!.approvedAt},createdAt:now,updatedAt:now},{session});
   }
-  await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor,actorRole:'super-admin',type:'broker-deleted',details:{mode:'manual-immediate',...(termination?{reason:'Super Admin confirmed junk, fake or test registration',policyVersion:policy!.version,policyApprovedBy:policy!.approvedBy,policyApprovedAt:policy!.approvedAt}: {})},createdAt:now,updatedAt:now},{session});
+  await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor,actorRole:'super-admin',type:'broker-deleted',details:{mode:'manual-immediate',...(documents.length?{deletedDocuments:documents.length,documentDeletionPolicyVersion:documentPolicy!.version,documentDeletionApprovedBy:documentPolicy!.approvedBy,documentDeletionApprovedAt:documentPolicy!.approvedAt,backupDisposition:documentPolicy!.backupDisposition}:{}),...(termination?{reason:'Super Admin confirmed junk, fake or test registration',policyVersion:policy!.version,policyApprovedBy:policy!.approvedBy,policyApprovedAt:policy!.approvedAt}: {})},createdAt:now,updatedAt:now},{session});
   return {ok:true};
  });}finally{await session.endSession()}
 }}
