@@ -52,3 +52,41 @@ export function createBrokerDeletionOperation(loadPolicy:()=>BrokerRetentionPoli
  });}finally{await session.endSession()}
 }}
 export const deleteEligibleBroker=createBrokerDeletionOperation(approvedBrokerRetentionPolicy);
+
+/** Manual deletion has no 48-hour clock. Active registered relationships,
+ * documents, linked leads, holds and explicit retention dates remain protected.
+ * The automatic cleanup continues to use deleteEligibleBroker above. */
+export function instantBrokerDeletionBlocker(broker:RecordData,privateRecord:RecordData|null,documentCount:number,leadCount:number,now=Date.now()):string|null{
+ if(broker.legalHold!==false||privateRecord?.legalHold===true||broker.retentionProtected===true||privateRecord?.retentionProtected===true)return 'Legal hold or retention clearance is required before deletion.';
+ if(documentCount>0)return 'This broker has retained documents and cannot be deleted.';
+ if(leadCount>0)return 'This broker has linked customer leads and cannot be deleted.';
+ for(const record of [broker,privateRecord])for(const field of ['mandatoryRetentionUntil','retentionUntil']){
+  if(record?.[field]!=null){const until=date(record[field]);if(!Number.isFinite(until)||until>now)return 'Mandatory retention has not been cleared for this broker.';}
+ }
+ if(!['invited','in-progress'].includes(String(broker.status))||broker.brokerId||broker.submittedAt)return 'Registered or submitted brokers require documented relationship and retention clearance before deletion.';
+ return null;
+}
+
+export async function deleteBrokerImmediately(state:State,id:string,revision:number){
+ if(!isSuperAdmin(state.actor)||state.actor.active===false)throw new BrokerDeletionBlocked('Super Admin access required.');
+ if(!/^[a-f\d]{24}$/i.test(id)||!Number.isInteger(revision)||revision<0)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
+ const brokerId=state.objectId(id),session=state.client.startSession();
+ try{return await session.withTransaction(async()=>{
+  const broker=await state.db.collection('crm-brokers').findOne({_id:brokerId,revision},{session});
+  if(!broker)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
+  const privateRecord=await state.db.collection('crm-broker-private').findOne({broker:brokerId},{session,projection:{legalHold:1,retentionProtected:1,mandatoryRetentionUntil:1,retentionUntil:1}});
+  const documentCount=await state.db.collection('crm-broker-documents').countDocuments({broker:brokerId},{session});
+  const leadCount=await state.db.collection('central-leads').countDocuments({broker:{$in:[brokerId,id]}},{session});
+  const linkedActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:brokerId,type:'lead-linked'},{session});
+  const heldActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:brokerId,legalHold:true},{session});
+  if(heldActivity)throw new BrokerDeletionBlocked('Legal hold clearance is required before deletion.');
+  const blocked=instantBrokerDeletionBlocker(broker,privateRecord,documentCount,leadCount+linkedActivity);
+  if(blocked)throw new BrokerDeletionBlocked(blocked);
+  const deleted=await state.db.collection('crm-brokers').deleteOne({_id:brokerId,revision,status:broker.status,legalHold:false},{session});
+  if(deleted.deletedCount!==1)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
+  await state.db.collection('crm-broker-private').deleteMany({broker:brokerId},{session});
+  const now=new Date();
+  await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor:state.objectId(String(state.actor.id)),actorRole:'super-admin',type:'broker-deleted',details:{mode:'manual-immediate'},createdAt:now,updatedAt:now},{session});
+  return {ok:true};
+ });}finally{await session.endSession()}
+}
