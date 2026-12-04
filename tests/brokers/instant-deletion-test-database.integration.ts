@@ -13,6 +13,7 @@ assert.equal(target.pathname,'/omana-phase5-crm-stage-20261017a');
 const client=new mongoose.mongo.MongoClient(uri,{serverSelectionTimeoutMS:15000});
 const oid=()=>new mongoose.mongo.ObjectId(),ids:mongoose.mongo.ObjectId[]=[],leadIds:mongoose.mongo.ObjectId[]=[];
 const run=randomBytes(8).toString('hex');
+const clearance={reason:'SYNTHETIC relationship termination',retentionReference:'SYNTHETIC-TEST-REVIEW',confirmedNoMandatoryRetention:true as const};
 let connected=false,cleaned=false;
 try{
  await client.connect();connected=true;
@@ -33,6 +34,11 @@ try{
    {status:'invited',legalHold:false,mandatoryRetentionUntil:new Date(Date.now()+86400000)},
    {status:'invited',legalHold:false,privateHold:true},
    {status:'invited',legalHold:false,activityHold:true},
+   {status:'registered',legalHold:false,brokerId:`SYNTHETIC-REGISTERED-${run}-${officeIndex}`,submittedAt:new Date()},
+   {status:'submitted',legalHold:false,submittedAt:new Date()},
+   {status:'registered',legalHold:false,brokerId:`SYNTHETIC-DOCUMENT-${run}-${officeIndex}`,submittedAt:new Date(),document:true},
+   {status:'submitted',legalHold:false,submittedAt:new Date(),lead:true},
+   {status:'registered',legalHold:false,brokerId:`SYNTHETIC-RETAINED-${run}-${officeIndex}`,submittedAt:new Date(),mandatoryRetentionUntil:new Date(Date.now()+86400000)},
   ];
   for(const [index,fixture] of fixtures.entries()){
    const id=oid();ids.push(id);
@@ -41,7 +47,7 @@ try{
    await db.collection('crm-broker-private').insertOne({_id:oid(),broker:id,tokenHash:'synthetic-'+run,...(privateHold?{legalHold:true}:{}),createdAt:new Date()});
    await db.collection('crm-broker-activities').insertOne({_id:oid(),broker:id,type:'invitation-created',...(activityHold?{legalHold:true}:{}),createdAt:new Date()});
    if(document)await db.collection('crm-broker-documents').insertOne({_id:oid(),broker:id,kind:'pan',current:true,createdAt:new Date()});
-   if(lead){const leadId=oid();leadIds.push(leadId);await db.collection('central-leads').insertOne({_id:leadId,idempotencyKey:`synthetic-instant-delete-${run}-${officeIndex}`,broker:id,name:'SYNTHETIC INSTANT DELETE TEST',office:office!._id,createdAt:new Date()});}
+   if(lead){const leadId=oid();leadIds.push(leadId);await db.collection('central-leads').insertOne({_id:leadId,idempotencyKey:`synthetic-instant-delete-${run}-${officeIndex}-${index}`,broker:id,name:'SYNTHETIC INSTANT DELETE TEST',office:office!._id,createdAt:new Date()});}
   }
   const start=officeIndex*fixtures.length;
   for(const index of [0,1]){
@@ -56,8 +62,23 @@ try{
    const id=ids[start+index];await assert.rejects(deleteBrokerImmediately(state,String(id),0),BrokerDeletionBlocked);
    assert.equal(await db.collection('crm-brokers').countDocuments({_id:id}),1);
   }
+  for(const index of [9,10]){
+   const id=ids[start+index];
+   await assert.rejects(deleteBrokerImmediately(state,String(id),0),BrokerDeletionBlocked);
+   await assert.rejects(deleteBrokerImmediately(state,String(id),0,{...clearance,confirmedNoMandatoryRetention:false}),BrokerDeletionBlocked);
+   assert.deepEqual(await deleteBrokerImmediately(state,String(id),0,clearance),{ok:true});
+   assert.equal(await db.collection('crm-brokers').countDocuments({_id:id}),0);
+   assert.equal(await db.collection('crm-broker-private').countDocuments({broker:id}),0);
+   assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:id}),3);
+   assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:id,type:'relationship-terminated',actor:actorId,actorRole:'super-admin','details.retentionReference':clearance.retentionReference}),1);
+   assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:id,type:'broker-deleted',actor:actorId,actorRole:'super-admin'}),1);
+  }
+  for(const index of [11,12,13]){
+   const id=ids[start+index];await assert.rejects(deleteBrokerImmediately(state,String(id),0,clearance),BrokerDeletionBlocked);
+   assert.equal(await db.collection('crm-brokers').countDocuments({_id:id}),1);
+  }
  }
- console.log('PASS TEST Noida and Ahmedabad: immediate invited/draft deletion, protected documents/leads/holds/registered/retention, role denial, audit and retry safety');
+ console.log('PASS TEST Noida and Ahmedabad: immediate invited/draft/registered/submitted deletion, termination audit, protected documents/leads/holds/retention, role denial and retry safety');
 }finally{
  try{if(connected){const db=client.db(target.pathname.slice(1));if(leadIds.length)await db.collection('central-leads').deleteMany({_id:{$in:leadIds}});for(const name of ['crm-broker-private','crm-broker-activities','crm-broker-documents'])await db.collection(name).deleteMany({broker:{$in:ids}});await db.collection('crm-brokers').deleteMany({_id:{$in:ids}});cleaned=true;}}
  finally{await client.close();console.log('TEST exact-ID fixture cleanup '+(cleaned?'PASS':'INCOMPLETE'));}

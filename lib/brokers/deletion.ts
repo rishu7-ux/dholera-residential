@@ -53,21 +53,35 @@ export function createBrokerDeletionOperation(loadPolicy:()=>BrokerRetentionPoli
 }}
 export const deleteEligibleBroker=createBrokerDeletionOperation(approvedBrokerRetentionPolicy);
 
-/** Manual deletion has no 48-hour clock. Active registered relationships,
- * documents, linked leads, holds and explicit retention dates remain protected.
- * The automatic cleanup continues to use deleteEligibleBroker above. */
-export function instantBrokerDeletionBlocker(broker:RecordData,privateRecord:RecordData|null,documentCount:number,leadCount:number,now=Date.now()):string|null{
+/** Manual deletion has no 48-hour clock. Registered/submitted relationships
+ * require recorded termination and retention clearance; documents, linked
+ * leads, holds and explicit retention dates remain protected. Automatic
+ * cleanup continues to use deleteEligibleBroker above. */
+export type ManualTerminationClearance={reason:string;retentionReference:string;confirmedNoMandatoryRetention:true};
+function validTerminationClearance(value:unknown):value is ManualTerminationClearance{
+ if(!value||typeof value!=='object')return false;
+ const input=value as RecordData;
+ return typeof input.reason==='string'&&input.reason.trim().length>=10&&input.reason.trim().length<=500&&
+  typeof input.retentionReference==='string'&&input.retentionReference.trim().length>=6&&input.retentionReference.trim().length<=120&&
+  input.confirmedNoMandatoryRetention===true;
+}
+export function instantBrokerDeletionBlocker(broker:RecordData,privateRecord:RecordData|null,documentCount:number,leadCount:number,now=Date.now(),clearance?:unknown):string|null{
  if(broker.legalHold!==false||privateRecord?.legalHold===true||broker.retentionProtected===true||privateRecord?.retentionProtected===true)return 'Legal hold or retention clearance is required before deletion.';
  if(documentCount>0)return 'This broker has retained documents and cannot be deleted.';
  if(leadCount>0)return 'This broker has linked customer leads and cannot be deleted.';
  for(const record of [broker,privateRecord])for(const field of ['mandatoryRetentionUntil','retentionUntil']){
   if(record?.[field]!=null){const until=date(record[field]);if(!Number.isFinite(until)||until>now)return 'Mandatory retention has not been cleared for this broker.';}
  }
- if(!['invited','in-progress'].includes(String(broker.status))||broker.brokerId||broker.submittedAt)return 'Registered or submitted brokers require documented relationship and retention clearance before deletion.';
+ if(['registered','submitted'].includes(String(broker.status))){
+  if(broker.relationshipTerminatedAt!=null){const terminated=date(broker.relationshipTerminatedAt);if(!Number.isFinite(terminated)||terminated>now)return 'The relationship termination record requires review before deletion.';}
+  if(!validTerminationClearance(clearance))return 'Registered or submitted brokers require a termination reason and documented retention clearance before deletion.';
+  return null;
+ }
+ if(!['invited','in-progress'].includes(String(broker.status))||broker.brokerId||broker.submittedAt)return 'This broker lifecycle is not eligible for immediate deletion.';
  return null;
 }
 
-export async function deleteBrokerImmediately(state:State,id:string,revision:number){
+export async function deleteBrokerImmediately(state:State,id:string,revision:number,clearance?:unknown){
  if(!isSuperAdmin(state.actor)||state.actor.active===false)throw new BrokerDeletionBlocked('Super Admin access required.');
  if(!/^[a-f\d]{24}$/i.test(id)||!Number.isInteger(revision)||revision<0)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
  const brokerId=state.objectId(id),session=state.client.startSession();
@@ -80,13 +94,19 @@ export async function deleteBrokerImmediately(state:State,id:string,revision:num
   const linkedActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:brokerId,type:'lead-linked'},{session});
   const heldActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:brokerId,legalHold:true},{session});
   if(heldActivity)throw new BrokerDeletionBlocked('Legal hold clearance is required before deletion.');
-  const blocked=instantBrokerDeletionBlocker(broker,privateRecord,documentCount,leadCount+linkedActivity);
+  const blocked=instantBrokerDeletionBlocker(broker,privateRecord,documentCount,leadCount+linkedActivity,Date.now(),clearance);
   if(blocked)throw new BrokerDeletionBlocked(blocked);
+  const termination=['registered','submitted'].includes(String(broker.status));
   const deleted=await state.db.collection('crm-brokers').deleteOne({_id:brokerId,revision,status:broker.status,legalHold:false},{session});
   if(deleted.deletedCount!==1)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
   await state.db.collection('crm-broker-private').deleteMany({broker:brokerId},{session});
   const now=new Date();
-  await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor:state.objectId(String(state.actor.id)),actorRole:'super-admin',type:'broker-deleted',details:{mode:'manual-immediate'},createdAt:now,updatedAt:now},{session});
+  const actor=state.objectId(String(state.actor.id));
+  if(termination&&!broker.relationshipTerminatedAt){
+   const approved=clearance as ManualTerminationClearance;
+   await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor,actorRole:'super-admin',type:'relationship-terminated',details:{reason:approved.reason.trim(),retentionReference:approved.retentionReference.trim()},createdAt:now,updatedAt:now},{session});
+  }
+  await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor,actorRole:'super-admin',type:'broker-deleted',details:{mode:'manual-immediate',...(termination?{retentionReference:(clearance as ManualTerminationClearance).retentionReference.trim()}: {})},createdAt:now,updatedAt:now},{session});
   return {ok:true};
  });}finally{await session.endSession()}
 }
