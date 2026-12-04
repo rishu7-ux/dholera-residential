@@ -1,3 +1,4 @@
+import {approvedRegisteredBrokerDeletionPolicy,registeredBrokerDeletionPermitted} from '../../../../lib/brokers/deletion';
 import { relationshipId } from '../../../../lib/crm/access';
 import { createInvitation, resendInvitation } from '../../../../lib/brokers/invitations';
 import { inviteSchema, documentReleaseGates } from '../../../../lib/brokers/policy';
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
     const status=url.searchParams.get('status'), q=(url.searchParams.get('q')||'').slice(0,120);
     const filter={...authorizedFilter,...(status==='expired'?{status:'invited',invitationExpiresAt:{$lte:new Date()}}:status?{status}:{}),...(q?{name:{$regex:q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),$options:'i'}}:{})};
     const [docs,total,counts]=await Promise.all([
-      state.db.collection('crm-brokers').aggregate([{$match:filter},{$sort:{createdAt:-1,_id:-1}},{$skip:(page-1)*20},{$limit:20},{$lookup:{from:'users',localField:'assignedSalesperson',foreignField:'_id',as:'assignee',pipeline:[{$project:{name:1}}]}},{$project:{name:1,agencyName:1,phone:1,email:1,status:1,revision:1,brokerId:1,submittedAt:1,invitationExpiresAt:1,emailState:1,createdAt:1,assignedSalespersonName:{$arrayElemAt:['$assignee.name',0]}}}]).toArray(),
+      state.db.collection('crm-brokers').aggregate([{$match:filter},{$sort:{createdAt:-1,_id:-1}},{$skip:(page-1)*20},{$limit:20},{$lookup:{from:'users',localField:'assignedSalesperson',foreignField:'_id',as:'assignee',pipeline:[{$project:{name:1}}]}},{$project:{name:1,agencyName:1,phone:1,email:1,status:1,revision:1,brokerId:1,submittedAt:1,invitationExpiresAt:1,emailState:1,createdAt:1,office:1,assignedSalespersonName:{$arrayElemAt:['$assignee.name',0]}}}]).toArray(),
       state.db.collection('crm-brokers').countDocuments(filter),
       state.db.collection('crm-brokers').aggregate([{$match:authorizedFilter},{$group:{_id:'$status',count:{$sum:1}}}]).toArray(),
     ]);
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
       {$match:{'brokerRecord.0':{$exists:true},...(state.actor.role==='salesperson'?{assignedSalesperson:state.objectId(String(state.actor.id)),office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:state.actor.role==='team-leader'?{office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:{})}},
       {$group:{_id:'$priority',count:{$sum:1}}},
     ]).toArray();
-    return Response.json({docs,total,page,counts,expired,leadCounts,gates:documentReleaseGates()},{headers});
+    return Response.json({docs:docs.map(b=>({...b,registeredDeletionPermitted:state.actor.role==='super-admin'&&registeredBrokerDeletionPermitted(b.office,approvedRegisteredBrokerDeletionPolicy())})),total,page,counts,expired,leadCounts,gates:documentReleaseGates()},{headers});
   } catch {return Response.json({error:'Broker management is unavailable for this deployment'},{status:503,headers});}
 }
 export async function POST(request: Request) {

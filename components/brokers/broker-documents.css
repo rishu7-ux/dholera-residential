@@ -67,3 +67,5 @@
 .broker-registration-success .broker-badge{margin:2px 0 4px}
 .broker-registration-page .broker-registration-success__done{justify-content:center;width:min(100%,340px);min-height:44px;font-weight:700}
 @media(max-width:650px){.broker-registration-success{margin:24px auto 6px;padding:30px 18px}.broker-registration-success h2{font-size:24px}}
+
+.broker-delete-dialog .broker-delete-policy-note{margin-top:12px;font-size:13px}

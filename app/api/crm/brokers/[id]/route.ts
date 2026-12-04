@@ -27,6 +27,6 @@ export async function DELETE(request:Request,context:Context){
   let input:Record<string,unknown>;
   try{const parsed=body.length<=1200?JSON.parse(body):null;input=parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:{};}catch{input={};}
   if(!revision||!/^\d+$/.test(revision)||input.confirm!=='DELETE')return Response.json({error:'Deletion confirmation required'},{status:400,headers});
-  return Response.json(await deleteBrokerImmediately(s,id,Number(revision),input.termination),{headers});
+  return Response.json(await deleteBrokerImmediately(s,id,Number(revision)),{headers});
  }catch(error){if(error instanceof BrokerDeletionBlocked)return Response.json({error:error.message},{status:409,headers});return Response.json({error:'Deletion unavailable. Refresh and try again.'},{status:503,headers})}
 }

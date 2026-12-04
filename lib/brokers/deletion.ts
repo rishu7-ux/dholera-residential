@@ -53,19 +53,15 @@ export function createBrokerDeletionOperation(loadPolicy:()=>BrokerRetentionPoli
 }}
 export const deleteEligibleBroker=createBrokerDeletionOperation(approvedBrokerRetentionPolicy);
 
-/** Manual deletion has no 48-hour clock. Registered/submitted relationships
- * require recorded termination and retention clearance; documents, linked
- * leads, holds and explicit retention dates remain protected. Automatic
- * cleanup continues to use deleteEligibleBroker above. */
-export type ManualTerminationClearance={reason:string;retentionReference:string;confirmedNoMandatoryRetention:true};
-function validTerminationClearance(value:unknown):value is ManualTerminationClearance{
- if(!value||typeof value!=='object')return false;
- const input=value as RecordData;
- return typeof input.reason==='string'&&input.reason.trim().length>=10&&input.reason.trim().length<=500&&
-  typeof input.retentionReference==='string'&&input.retentionReference.trim().length>=6&&input.retentionReference.trim().length<=120&&
-  input.confirmedNoMandatoryRetention===true;
+/** Registration deletion requires a separately approved company exception.
+ * No approval is inferred from a deployment request or supplied by the client.
+ * Automatic cleanup and document retention never use this exception. */
+export type RegisteredBrokerDeletionPolicy={version:string;approvedBy:string;approvedAt:string;officeIds:string[];purpose:'junk-fake-test';confirmationIsClassification:true};
+export function approvedRegisteredBrokerDeletionPolicy():RegisteredBrokerDeletionPolicy|null{return null;}
+export function registeredBrokerDeletionPermitted(office:unknown,policy:RegisteredBrokerDeletionPolicy|null,now=Date.now()):boolean{
+ return !!policy&&typeof policy.version==='string'&&!!policy.version.trim()&&typeof policy.approvedBy==='string'&&!!policy.approvedBy.trim()&&Number.isFinite(Date.parse(policy.approvedAt))&&Date.parse(policy.approvedAt)<=now&&policy.purpose==='junk-fake-test'&&policy.confirmationIsClassification===true&&Array.isArray(policy.officeIds)&&policy.officeIds.length>0&&policy.officeIds.every(id=>/^[a-f\d]{24}$/i.test(id))&&policy.officeIds.includes(String(office));
 }
-export function instantBrokerDeletionBlocker(broker:RecordData,privateRecord:RecordData|null,documentCount:number,leadCount:number,now=Date.now(),clearance?:unknown):string|null{
+export function instantBrokerDeletionBlocker(broker:RecordData,privateRecord:RecordData|null,documentCount:number,leadCount:number,now=Date.now(),policy:RegisteredBrokerDeletionPolicy|null=null):string|null{
  // Invitations created before the retention feature have no legalHold field.
  // Treat only an absent field or an explicit false as clear; reject any
  // positive or malformed hold value, including holds on private records.
@@ -77,14 +73,14 @@ export function instantBrokerDeletionBlocker(broker:RecordData,privateRecord:Rec
  }
  if(['registered','submitted'].includes(String(broker.status))){
   if(broker.relationshipTerminatedAt!=null){const terminated=date(broker.relationshipTerminatedAt);if(!Number.isFinite(terminated)||terminated>now)return 'The relationship termination record requires review before deletion.';}
-  if(!validTerminationClearance(clearance))return 'Registered or submitted brokers require a termination reason and documented retention clearance before deletion.';
+  if(!registeredBrokerDeletionPermitted(broker.office,policy,now))return 'Company approval for confirmation-only deletion of junk, fake or test registrations is required for this office.';
   return null;
  }
  if(!['invited','in-progress'].includes(String(broker.status))||broker.brokerId||broker.submittedAt)return 'This broker lifecycle is not eligible for immediate deletion.';
  return null;
 }
 
-export async function deleteBrokerImmediately(state:State,id:string,revision:number,clearance?:unknown){
+export function createInstantBrokerDeletion(loadPolicy:()=>RegisteredBrokerDeletionPolicy|null){return async function deleteBrokerImmediately(state:State,id:string,revision:number){
  if(!isSuperAdmin(state.actor)||state.actor.active===false)throw new BrokerDeletionBlocked('Super Admin access required.');
  if(!/^[a-f\d]{24}$/i.test(id)||!Number.isInteger(revision)||revision<0)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
  const brokerId=state.objectId(id),session=state.client.startSession();
@@ -97,7 +93,8 @@ export async function deleteBrokerImmediately(state:State,id:string,revision:num
   const linkedActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:brokerId,type:'lead-linked'},{session});
   const heldActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:brokerId,legalHold:true},{session});
   if(heldActivity)throw new BrokerDeletionBlocked('Legal hold clearance is required before deletion.');
-  const blocked=instantBrokerDeletionBlocker(broker,privateRecord,documentCount,leadCount+linkedActivity,Date.now(),clearance);
+  const policy=loadPolicy();
+  const blocked=instantBrokerDeletionBlocker(broker,privateRecord,documentCount,leadCount+linkedActivity,Date.now(),policy);
   if(blocked)throw new BrokerDeletionBlocked(blocked);
   const termination=['registered','submitted'].includes(String(broker.status));
   const deleted=await state.db.collection('crm-brokers').deleteOne({_id:brokerId,revision,status:broker.status,legalHold:{$in:[false,null]}},{session});
@@ -106,10 +103,10 @@ export async function deleteBrokerImmediately(state:State,id:string,revision:num
   const now=new Date();
   const actor=state.objectId(String(state.actor.id));
   if(termination&&!broker.relationshipTerminatedAt){
-   const approved=clearance as ManualTerminationClearance;
-   await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor,actorRole:'super-admin',type:'relationship-terminated',details:{reason:approved.reason.trim(),retentionReference:approved.retentionReference.trim()},createdAt:now,updatedAt:now},{session});
+   await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor,actorRole:'super-admin',type:'relationship-terminated',details:{reason:'Super Admin confirmed junk, fake or test registration',policyVersion:policy!.version,policyApprovedBy:policy!.approvedBy,policyApprovedAt:policy!.approvedAt},createdAt:now,updatedAt:now},{session});
   }
-  await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor,actorRole:'super-admin',type:'broker-deleted',details:{mode:'manual-immediate',...(termination?{retentionReference:(clearance as ManualTerminationClearance).retentionReference.trim()}: {})},createdAt:now,updatedAt:now},{session});
+  await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor,actorRole:'super-admin',type:'broker-deleted',details:{mode:'manual-immediate',...(termination?{reason:'Super Admin confirmed junk, fake or test registration',policyVersion:policy!.version,policyApprovedBy:policy!.approvedBy,policyApprovedAt:policy!.approvedAt}: {})},createdAt:now,updatedAt:now},{session});
   return {ok:true};
  });}finally{await session.endSession()}
-}
+}}
+export const deleteBrokerImmediately=createInstantBrokerDeletion(approvedRegisteredBrokerDeletionPolicy);

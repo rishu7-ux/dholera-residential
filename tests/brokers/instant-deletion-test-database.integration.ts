@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import mongoose from 'mongoose';
 import {resolveNoidaStagingMongoUri} from '../../lib/noida-staging-runtime';
-import {BrokerDeletionBlocked,deleteBrokerImmediately} from '../../lib/brokers/deletion';
+import {BrokerDeletionBlocked,deleteBrokerImmediately,createInstantBrokerDeletion,type RegisteredBrokerDeletionPolicy} from '../../lib/brokers/deletion';
 import type {brokerContext} from '../../lib/brokers/runtime';
 
 const uri=resolveNoidaStagingMongoUri(process.env);assert.ok(uri);
@@ -13,15 +13,19 @@ assert.equal(target.pathname,'/omana-phase5-crm-stage-20261017a');
 const client=new mongoose.mongo.MongoClient(uri,{serverSelectionTimeoutMS:15000});
 const oid=()=>new mongoose.mongo.ObjectId(),ids:mongoose.mongo.ObjectId[]=[],leadIds:mongoose.mongo.ObjectId[]=[];
 const run=randomBytes(8).toString('hex');
-const clearance={reason:'SYNTHETIC relationship termination',retentionReference:'SYNTHETIC-TEST-REVIEW',confirmedNoMandatoryRetention:true as const};
+
 let connected=false,cleaned=false;
 try{
  await client.connect();connected=true;
  const db=client.db(target.pathname.slice(1));
  const offices=await Promise.all(['noida','ahmedabad'].map(code=>db.collection('crm-offices').findOne({code,active:true},{projection:{_id:1}})));
  assert.ok(offices.every(Boolean));
+ const policy:RegisteredBrokerDeletionPolicy={version:'SYNTHETIC-ONLY',approvedBy:'SYNTHETIC TEST FIXTURE',approvedAt:new Date(Date.now()-1000).toISOString(),officeIds:offices.map(o=>String(o!._id)),purpose:'junk-fake-test',confirmationIsClassification:true};
+ const simpleDelete=createInstantBrokerDeletion(()=>policy);
+ const wrongOfficeDelete=createInstantBrokerDeletion(()=>({...policy,officeIds:[String(oid())]}));
+ const futurePolicyDelete=createInstantBrokerDeletion(()=>({...policy,approvedAt:new Date(Date.now()+3600000).toISOString()}));
  const actorId=oid(),state={client,db,objectId:(id:string)=>new mongoose.mongo.ObjectId(id),actor:{id:String(actorId),role:'super-admin',active:true}} as unknown as NonNullable<Awaited<ReturnType<typeof brokerContext>>>;
- for(const role of ['team-leader','salesperson'])await assert.rejects(deleteBrokerImmediately({...state,actor:{...state.actor,role}} as typeof state,String(oid()),0),BrokerDeletionBlocked);
+ for(const role of ['team-leader','salesperson'])for(const operation of [deleteBrokerImmediately,simpleDelete])await assert.rejects(operation({...state,actor:{...state.actor,role}} as typeof state,String(oid()),0),BrokerDeletionBlocked);
  await assert.rejects(deleteBrokerImmediately({...state,actor:{...state.actor,active:false}} as typeof state,String(oid()),0),BrokerDeletionBlocked);
  for(const [officeIndex,office] of offices.entries()){
   const fixtures:Array<Record<string,unknown>&{status:string;legalHold?:boolean;document?:boolean;lead?:boolean;privateHold?:boolean;activityHold?:boolean}>=[
@@ -42,6 +46,7 @@ try{
    // Invitations created before retention support have no legalHold field.
    {status:'invited',invitationExpiresAt:new Date(Date.now()+72*3600000)},
    {status:'registered',brokerId:`SYNTHETIC-LEGACY-${run}-${officeIndex}`,submittedAt:new Date()},
+   {status:'registered',legalHold:false,brokerId:`SYNTHETIC-CONCURRENT-${run}-${officeIndex}`,submittedAt:new Date()},
   ];
   for(const [index,fixture] of fixtures.entries()){
    const id=oid();ids.push(id);
@@ -68,27 +73,34 @@ try{
   for(const index of [9,10]){
    const id=ids[start+index];
    await assert.rejects(deleteBrokerImmediately(state,String(id),0),BrokerDeletionBlocked);
-   await assert.rejects(deleteBrokerImmediately(state,String(id),0,{...clearance,confirmedNoMandatoryRetention:false}),BrokerDeletionBlocked);
-   assert.deepEqual(await deleteBrokerImmediately(state,String(id),0,clearance),{ok:true});
+   await assert.rejects(wrongOfficeDelete(state,String(id),0),BrokerDeletionBlocked);
+   await assert.rejects(futurePolicyDelete(state,String(id),0),BrokerDeletionBlocked);
+   assert.deepEqual(await simpleDelete(state,String(id),0),{ok:true});
    assert.equal(await db.collection('crm-brokers').countDocuments({_id:id}),0);
    assert.equal(await db.collection('crm-broker-private').countDocuments({broker:id}),0);
    assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:id}),3);
-   assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:id,type:'relationship-terminated',actor:actorId,actorRole:'super-admin','details.retentionReference':clearance.retentionReference}),1);
-   assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:id,type:'broker-deleted',actor:actorId,actorRole:'super-admin'}),1);
+   assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:id,type:'relationship-terminated',actor:actorId,actorRole:'super-admin','details.policyVersion':policy.version}),1);
+   assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:id,type:'broker-deleted',actor:actorId,actorRole:'super-admin','details.policyVersion':policy.version}),1);
+   await assert.rejects(simpleDelete(state,String(id),0),BrokerDeletionBlocked);
   }
   for(const index of [11,12,13]){
-   const id=ids[start+index];await assert.rejects(deleteBrokerImmediately(state,String(id),0,clearance),BrokerDeletionBlocked);
+   const id=ids[start+index];await assert.rejects(simpleDelete(state,String(id),0),BrokerDeletionBlocked);
    assert.equal(await db.collection('crm-brokers').countDocuments({_id:id}),1);
   }
   for(const index of [14,15]){
    const id=ids[start+index];
-   assert.deepEqual(await deleteBrokerImmediately(state,String(id),0,index===15?clearance:undefined),{ok:true});
+   assert.deepEqual(await (index===15?simpleDelete:deleteBrokerImmediately)(state,String(id),0),{ok:true});
    assert.equal(await db.collection('crm-brokers').countDocuments({_id:id}),0);
    assert.equal(await db.collection('crm-broker-private').countDocuments({broker:id}),0);
    assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:id,type:'broker-deleted'}),1);
   }
+  const concurrentId=ids[start+16];
+  const concurrent=await Promise.allSettled([simpleDelete(state,String(concurrentId),0),simpleDelete(state,String(concurrentId),0)]);
+  assert.equal(concurrent.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(concurrent.filter(r=>r.status==='rejected').length,1);
+  assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:concurrentId,type:'broker-deleted'}),1);
  }
- console.log('PASS TEST Noida and Ahmedabad: immediate invited/draft/registered/submitted deletion, termination audit, protected documents/leads/holds/retention, role denial and retry safety');
+ console.log('PASS TEST Noida and Ahmedabad: immediate invited/draft/registered/submitted deletion, approved confirmation-only policy, default/wrong-office/future-policy denial, automatic audit, protected documents/leads/holds/retention, role denial and retry safety');
 }finally{
  try{if(connected){const db=client.db(target.pathname.slice(1));if(leadIds.length)await db.collection('central-leads').deleteMany({_id:{$in:leadIds}});for(const name of ['crm-broker-private','crm-broker-activities','crm-broker-documents'])await db.collection(name).deleteMany({broker:{$in:ids}});await db.collection('crm-brokers').deleteMany({_id:{$in:ids}});cleaned=true;}}
  finally{await client.close();console.log('TEST exact-ID fixture cleanup '+(cleaned?'PASS':'INCOMPLETE'));}
