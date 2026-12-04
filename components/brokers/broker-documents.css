@@ -49,6 +49,7 @@
 .broker-delete-clearance input:focus-visible,.broker-delete-clearance textarea:focus-visible{outline:2px solid #fb923c;outline-offset:2px}
 .broker-delete-clearance .broker-delete-clearance__confirm{display:flex;align-items:flex-start;gap:9px;font-weight:500;line-height:1.45}
 .broker-delete-clearance__confirm input{margin-top:2px;accent-color:#ea580c}
+.broker-delete-dialog .broker-delete-error{margin-top:16px;padding:10px 12px;border:1px solid #fecaca;border-radius:9px;background:#fff1f2;color:#991b1b;font-size:13px}
 .broker-delete-dialog__actions{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}
 .broker-delete-dialog__actions .broker-delete-button{padding:10px 14px;font-size:13px}
 @media(max-width:480px){.broker-delete-dialog{padding:20px}.broker-delete-dialog__actions{flex-direction:column-reverse}.broker-delete-dialog__actions button{justify-content:center;width:100%}}

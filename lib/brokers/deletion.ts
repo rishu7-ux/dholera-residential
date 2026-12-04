@@ -66,7 +66,10 @@ function validTerminationClearance(value:unknown):value is ManualTerminationClea
   input.confirmedNoMandatoryRetention===true;
 }
 export function instantBrokerDeletionBlocker(broker:RecordData,privateRecord:RecordData|null,documentCount:number,leadCount:number,now=Date.now(),clearance?:unknown):string|null{
- if(broker.legalHold!==false||privateRecord?.legalHold===true||broker.retentionProtected===true||privateRecord?.retentionProtected===true)return 'Legal hold or retention clearance is required before deletion.';
+ // Invitations created before the retention feature have no legalHold field.
+ // Treat only an absent field or an explicit false as clear; reject any
+ // positive or malformed hold value, including holds on private records.
+ if((broker.legalHold!=null&&broker.legalHold!==false)||(privateRecord?.legalHold!=null&&privateRecord.legalHold!==false)||broker.retentionProtected===true||privateRecord?.retentionProtected===true)return 'Legal hold or retention clearance is required before deletion.';
  if(documentCount>0)return 'This broker has retained documents and cannot be deleted.';
  if(leadCount>0)return 'This broker has linked customer leads and cannot be deleted.';
  for(const record of [broker,privateRecord])for(const field of ['mandatoryRetentionUntil','retentionUntil']){
@@ -97,7 +100,7 @@ export async function deleteBrokerImmediately(state:State,id:string,revision:num
   const blocked=instantBrokerDeletionBlocker(broker,privateRecord,documentCount,leadCount+linkedActivity,Date.now(),clearance);
   if(blocked)throw new BrokerDeletionBlocked(blocked);
   const termination=['registered','submitted'].includes(String(broker.status));
-  const deleted=await state.db.collection('crm-brokers').deleteOne({_id:brokerId,revision,status:broker.status,legalHold:false},{session});
+  const deleted=await state.db.collection('crm-brokers').deleteOne({_id:brokerId,revision,status:broker.status,legalHold:{$in:[false,null]}},{session});
   if(deleted.deletedCount!==1)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
   await state.db.collection('crm-broker-private').deleteMany({broker:brokerId},{session});
   const now=new Date();

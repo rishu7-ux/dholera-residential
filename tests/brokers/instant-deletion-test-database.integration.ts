@@ -24,7 +24,7 @@ try{
  for(const role of ['team-leader','salesperson'])await assert.rejects(deleteBrokerImmediately({...state,actor:{...state.actor,role}} as typeof state,String(oid()),0),BrokerDeletionBlocked);
  await assert.rejects(deleteBrokerImmediately({...state,actor:{...state.actor,active:false}} as typeof state,String(oid()),0),BrokerDeletionBlocked);
  for(const [officeIndex,office] of offices.entries()){
-  const fixtures:Array<Record<string,unknown>&{status:string;legalHold:boolean;document?:boolean;lead?:boolean;privateHold?:boolean;activityHold?:boolean}>=[
+  const fixtures:Array<Record<string,unknown>&{status:string;legalHold?:boolean;document?:boolean;lead?:boolean;privateHold?:boolean;activityHold?:boolean}>=[
    {status:'invited',legalHold:false,invitationExpiresAt:new Date(Date.now()+72*3600000)},
    {status:'in-progress',legalHold:false},
    {status:'invited',legalHold:false,document:true},
@@ -39,6 +39,9 @@ try{
    {status:'registered',legalHold:false,brokerId:`SYNTHETIC-DOCUMENT-${run}-${officeIndex}`,submittedAt:new Date(),document:true},
    {status:'submitted',legalHold:false,submittedAt:new Date(),lead:true},
    {status:'registered',legalHold:false,brokerId:`SYNTHETIC-RETAINED-${run}-${officeIndex}`,submittedAt:new Date(),mandatoryRetentionUntil:new Date(Date.now()+86400000)},
+   // Invitations created before retention support have no legalHold field.
+   {status:'invited',invitationExpiresAt:new Date(Date.now()+72*3600000)},
+   {status:'registered',brokerId:`SYNTHETIC-LEGACY-${run}-${officeIndex}`,submittedAt:new Date()},
   ];
   for(const [index,fixture] of fixtures.entries()){
    const id=oid();ids.push(id);
@@ -76,6 +79,13 @@ try{
   for(const index of [11,12,13]){
    const id=ids[start+index];await assert.rejects(deleteBrokerImmediately(state,String(id),0,clearance),BrokerDeletionBlocked);
    assert.equal(await db.collection('crm-brokers').countDocuments({_id:id}),1);
+  }
+  for(const index of [14,15]){
+   const id=ids[start+index];
+   assert.deepEqual(await deleteBrokerImmediately(state,String(id),0,index===15?clearance:undefined),{ok:true});
+   assert.equal(await db.collection('crm-brokers').countDocuments({_id:id}),0);
+   assert.equal(await db.collection('crm-broker-private').countDocuments({broker:id}),0);
+   assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:id,type:'broker-deleted'}),1);
   }
  }
  console.log('PASS TEST Noida and Ahmedabad: immediate invited/draft/registered/submitted deletion, termination audit, protected documents/leads/holds/retention, role denial and retry safety');
