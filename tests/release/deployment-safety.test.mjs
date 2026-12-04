@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {requiredChecks, verifyReleaseEvidence} from '../../scripts/release/deployment-safety.mjs';
+const now = Date.parse('2026-12-04T12:00:00Z');
+const evidence = () => ({deploymentId:'dpl_ABC123',commit:'a'.repeat(40),sourceArchiveSha256:'b'.repeat(64),rollbackDeploymentId:'dpl_OLD123',verifiedAtUTC:'2026-12-04T11:30:00Z',checks:Object.fromEntries(requiredChecks.map(k=>[k,'PASS']))});
+const deployment = () => ({id:'dpl_ABC123',readyState:'READY',target:'production',meta:{sourceArchiveSha256:'b'.repeat(64),rollback:'dpl_OLD123'}});
+const alias = () => ({deploymentId:'dpl_OLD123'});
+test('complete fresh evidence permits only exact READY candidate',()=>assert.equal(verifyReleaseEvidence(evidence(),deployment(),alias(),now),true));
+test('missing or failed mandatory checks block release',()=>{for(const value of [undefined,'FAIL','UNVERIFIED']){const e=evidence();e.checks.brokerOverview=value;assert.throws(()=>verifyReleaseEvidence(e,deployment(),alias(),now),/brokerOverview/)}});
+test('stale evidence blocks release',()=>{const e=evidence();e.verifiedAtUTC='2026-12-04T10:00:00Z';assert.throws(()=>verifyReleaseEvidence(e,deployment(),alias(),now),/older than one hour/)});
+test('wrong source, deployment, rollback and target block release',()=>{const cases=[[(e)=>e.sourceArchiveSha256='c'.repeat(64),/Source archive/],[(e)=>e.deploymentId='dpl_OTHER',/Deployment identity/],[(e)=>e.rollbackDeploymentId='dpl_OTHER',/Rollback metadata/],[(e,d)=>d.readyState='ERROR',/not READY/],[(e,d,a)=>a.deploymentId='dpl_OTHER',/LIVE changed/]];for(const [change,message] of cases){const e=evidence(),d=deployment(),a=alias();change(e,d,a);assert.throws(()=>verifyReleaseEvidence(e,d,a,now),message)}});
