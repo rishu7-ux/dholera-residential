@@ -25,7 +25,7 @@ export async function GET(request: Request) {
         {$match:{$and:[authorizedFilter,{status:'registered',office:state.objectId(office)},...(q?[{$or:[{name:{$regex:search,$options:'i'}},{brokerId:{$regex:search,$options:'i'}},{agencyName:{$regex:search,$options:'i'}}]}]:[])]}},
         {$sort:{name:1,_id:1}},{$limit:100},
         {$project:{name:1,brokerId:1,agencyName:1,invitedBy:1,assignedSalesperson:1}}
-      ]).toArray();const names=await originalBrokerInviterNames(state.db,docs);return Response.json({docs:docs.map(b=>({_id:b._id,name:b.name,brokerId:b.brokerId,agencyName:b.agencyName,invitedByName:names.get(String(b._id))||'Unknown'}))},{headers});
+      ]).toArray();const names=await originalBrokerInviterNames(state.db,docs,state.objectId);return Response.json({docs:docs.map(b=>({_id:b._id,name:b.name,brokerId:b.brokerId,agencyName:b.agencyName,invitedByName:names.get(String(b._id))||'Unknown'}))},{headers});
     }
     if(url.searchParams.get('mode')==='leads'){
       const priority=url.searchParams.get('priority'),brokerId=url.searchParams.get('broker');
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
       {$match:{'brokerRecord.0':{$exists:true},...(state.actor.role==='salesperson'?{assignedSalesperson:state.objectId(String(state.actor.id)),office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:state.actor.role==='team-leader'?{office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:{})}},
       {$group:{_id:'$priority',count:{$sum:1}}},
     ]).toArray();
-    const inviterNames=await originalBrokerInviterNames(state.db,docs);
+    const inviterNames=await originalBrokerInviterNames(state.db,docs,state.objectId);
     const ids=docs.map(b=>b._id),ownLead=state.actor.role==='salesperson'?{assignedSalesperson:state.objectId(String(state.actor.id))}:state.actor.role==='team-leader'?{office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:{};
     const perBroker=ids.length?await state.db.collection('central-leads').aggregate([{$match:{broker:{$in:ids},...ownLead}},{$group:{_id:'$broker',count:{$sum:1}}}]).toArray():[];
     const countById=new Map(perBroker.map(row=>[String(row._id),row.count]));

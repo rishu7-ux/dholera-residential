@@ -27,9 +27,9 @@ export async function originalBrokerInviters(db:Db,brokers:Broker[],session?:mon
   return result;
 }
 
-export async function originalBrokerInviterNames(db:Db,brokers:Broker[]):Promise<Map<string,string>>{
+export async function originalBrokerInviterNames(db:Db,brokers:Broker[],objectId:(value:string)=>mongoose.mongo.ObjectId):Promise<Map<string,string>>{
   const original=await originalBrokerInviters(db,brokers);
-  const people=await db.collection('users').find({_id:{$in:[...new Set(original.values())].map(value=>new mongoose.Types.ObjectId(value))}},{projection:{name:1}}).toArray();
+  const people=await db.collection('users').find({_id:{$in:[...new Set(original.values())].map(value=>objectId(value))}},{projection:{name:1}}).toArray();
   const names=new Map(people.map(person=>[String(person._id),String(person.name||'')]));
   return new Map([...original].map(([broker,person])=>[broker,names.get(person)||'Unknown']));
 }
