@@ -57,7 +57,17 @@ export const deleteEligibleBroker=createBrokerDeletionOperation(approvedBrokerRe
  * No approval is inferred from a deployment request or supplied by the client.
  * Automatic cleanup and document retention never use this exception. */
 export type RegisteredBrokerDeletionPolicy={version:string;approvedBy:string;approvedAt:string;officeIds:string[];purpose:'junk-fake-test';confirmationIsClassification:true};
-export function approvedRegisteredBrokerDeletionPolicy():RegisteredBrokerDeletionPolicy|null{return null;}
+/** Explicit company confirmation recorded 2026-12-04 under Rishu Mishra's
+ * recorded Omana Projects delegation. Super Admin confirmation classifies the
+ * selected registration as junk, fake or test; genuine relationships are excluded.
+ * This exception never clears holds, documents, linked leads or retention dates. */
+export function approvedRegisteredBrokerDeletionPolicy():RegisteredBrokerDeletionPolicy|null{return {
+ version:'broker-manual-disposable-registration-delete-v1',
+ approvedBy:'Rishu Mishra — Authorized Representative, Omana Projects',
+ approvedAt:'2026-12-04T07:26:25.000Z',
+ officeIds:['6b013381e8ea01522b1d5752','6b0133b5e8ea01522b1d575b'],
+ purpose:'junk-fake-test',confirmationIsClassification:true,
+};}
 export function registeredBrokerDeletionPermitted(office:unknown,policy:RegisteredBrokerDeletionPolicy|null,now=Date.now()):boolean{
  return !!policy&&typeof policy.version==='string'&&!!policy.version.trim()&&typeof policy.approvedBy==='string'&&!!policy.approvedBy.trim()&&Number.isFinite(Date.parse(policy.approvedAt))&&Date.parse(policy.approvedAt)<=now&&policy.purpose==='junk-fake-test'&&policy.confirmationIsClassification===true&&Array.isArray(policy.officeIds)&&policy.officeIds.length>0&&policy.officeIds.every(id=>/^[a-f\d]{24}$/i.test(id))&&policy.officeIds.includes(String(office));
 }
