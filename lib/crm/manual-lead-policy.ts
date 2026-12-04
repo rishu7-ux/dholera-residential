@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import mongoose from "mongoose";
 
-const sources = ["Event/Exhibition", "Site Visit", "Walk-in", "Reference", "Personal Meeting", "Cold Calling", "Other", "Broker / Channel Partner"] as const;
+const sources = ["Event/Exhibition", "Site Visit", "Walk-in", "Personal Meeting", "Cold Calling", "Other", "Broker"] as const;
 const projects = ["omana-projects", "dholera-residential", "dholera-estate-1", "dholera-estate-2", "dholeraestates", "dholeraindustrial"] as const;
 
 export const manualLeadInputSchema = z.object({
@@ -63,6 +63,7 @@ export function duplicateManualContact(existing: { phone?: unknown; email?: unkn
 
 export class ManualLeadDuplicateError extends Error {}
 export class ManualLeadScanError extends Error {}
+export class ManualLeadBrokerError extends Error {}
 
 export async function persistManualLead(
   db: NonNullable<typeof mongoose.connection.db>,
@@ -71,6 +72,7 @@ export async function persistManualLead(
   scope: ManualLeadScope,
   actorId: string,
   objectId: (value?: string) => mongoose.Types.ObjectId,
+  actorRole?: string | null,
 ): Promise<string> {
   const phone = normalizedManualPhone(input.phone);
   const email = normalizedManualEmail(input.email);
@@ -87,23 +89,29 @@ export async function persistManualLead(
   const team = objectId(scope.teamId);
   const salesperson = objectId(input.salespersonId);
   const actor = objectId(actorId);
+  if ((input.source === "Broker") !== Boolean(input.brokerId)) throw new ManualLeadBrokerError("Select a registered broker");
   const session = client.startSession();
   try {
     await session.withTransaction(async () => {
-      if (input.source === "Broker / Channel Partner" || input.brokerId) {
-        if (process.env.VERCEL_ENV !== "preview" || process.env.NOIDA_STAGING_MODE !== "1" || input.source !== "Broker / Channel Partner" || !input.brokerId) throw new Error("Broker lead access denied");
-        const broker = await db.collection("crm-brokers").findOne({ _id: objectId(input.brokerId), status: "approved", office, team, assignedSalesperson: salesperson }, { session });
-        if (!broker) throw new Error("Select an approved broker assigned to this salesperson");
-        // Take a write lock so a concurrent reassignment or rejection cannot race this creation.
-        const lock = await db.collection("crm-brokers").updateOne({ _id: broker._id, revision: broker.revision, status: "approved", office, team, assignedSalesperson: salesperson }, { $inc: { revision: 1 }, $set: { updatedAt: now } }, { session });
-        if (lock.modifiedCount !== 1) throw new Error("Broker changed. Refresh before retrying.");
-        await db.collection("crm-broker-activities").insertOne({ broker: broker._id, office, team, actor, type: "lead-linked", details: { lead: String(leadId) }, createdAt: now, updatedAt: now }, { session });
+      let brokerInvitedBy: mongoose.Types.ObjectId | undefined;
+      if (input.source === "Broker") {
+        const broker = await db.collection("crm-brokers").findOne({ _id: objectId(input.brokerId!), status: "registered", office, team,
+          ...(actorRole === "salesperson" ? { $or: [{ invitedBy: actor }, { invitedBy: { $exists: false }, assignedSalesperson: actor }] } : {}) }, { session });
+        if (!broker) throw new ManualLeadBrokerError("Select a registered broker in your authorized office and team");
+        const original = broker.invitedBy || broker.assignedSalesperson;
+        if (!original || !mongoose.isValidObjectId(original)) throw new ManualLeadBrokerError("Broker inviter attribution unavailable");
+        brokerInvitedBy=objectId(String(original));
+        // Lock against concurrent deletion or reassignment. Linked lead and audit
+        // are committed in the same transaction, so failed requests leave neither.
+        const lock=await db.collection("crm-brokers").updateOne({_id:broker._id,revision:broker.revision,status:"registered",office,team},{$inc:{revision:1}},{session});
+        if(lock.modifiedCount!==1)throw new Error("Broker changed. Refresh before retrying.");
+        await db.collection("crm-broker-activities").insertOne({broker:broker._id,office,team,actor,type:"lead-linked",details:{lead:String(leadId),invitedBy:String(original)},createdAt:now,updatedAt:now},{session});
       }
       if (await db.collection("central-leads").findOne({ idempotencyKey: manualLeadKey(scope.officeId, phone) }, { session, projection: { _id: 1 } })) {
         throw new ManualLeadDuplicateError();
       }
       await db.collection("central-leads").insertOne({
-        _id: leadId, ...(input.brokerId ? { broker: objectId(input.brokerId) } : {}), name: input.name, phone: input.phone.trim(), ...(email ? { email } : {}),
+        _id: leadId, ...(input.brokerId ? { broker: objectId(input.brokerId), brokerInvitedBy } : {}), name: input.name, phone: input.phone.trim(), ...(email ? { email } : {}),
         website: "omana-projects", leadType: "manual", source: input.source, priority: input.priority, project: input.project,
         eventName: input.eventName, eventLocation: input.eventLocation,
         budget: input.budget, message: input.requirements, notes: input.notes,

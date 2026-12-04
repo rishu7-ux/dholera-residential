@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { LuPlus, LuX } from "react-icons/lu";
 
+type BrokerOption={_id:string;name:string;brokerId:string;agencyName:string;invitedByName:string};
 type Office = { officeId: string; officeName: string; teamId: string; salespeople: Array<{ id: string; name: string }> };
 type Props = { brokerEnabled?: boolean; onClose: () => void; role: "super-admin" | "team-leader" | "salesperson"; currentOfficeId: string };
 
-const sources = ["Event/Exhibition", "Site Visit", "Walk-in", "Reference", "Personal Meeting", "Cold Calling", "Other"];
+const sources = ["Event/Exhibition", "Site Visit", "Walk-in", "Personal Meeting", "Cold Calling", "Other"];
 const projects = [
   ["omana-projects", "Omana Projects"], ["dholera-residential", "Dholera Residential"],
   ["dholera-estate-1", "Dholera Estate 1"], ["dholera-estate-2", "Dholera Estate 2"],
@@ -16,7 +17,10 @@ const projects = [
 export default function ManualLeadForm({ brokerEnabled = false, onClose, role, currentOfficeId }: Props) {
   const [offices, setOffices] = useState<Office[]>([]);
   const [source, setSource] = useState("");
-  const [brokers,setBrokers] = useState<Array<{_id:string;name:string}>>([]);
+  const [brokers,setBrokers] = useState<BrokerOption[]>([]);
+  const [brokerQuery,setBrokerQuery]=useState("");
+  const [brokerId,setBrokerId]=useState("");
+  const [brokerError,setBrokerError]=useState("");
   const [officeId, setOfficeId] = useState(currentOfficeId);
   const [salespersonId, setSalespersonId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -50,11 +54,11 @@ export default function ManualLeadForm({ brokerEnabled = false, onClose, role, c
   }, [currentOfficeId, role]);
 
   useEffect(() => {
-    if (!brokerEnabled || source !== "Broker / Channel Partner") return;
+    if (!brokerEnabled || source !== "Broker") return;
     const controller = new AbortController();
-    void fetch(`/api/crm/brokers?mode=approved-options&office=${encodeURIComponent(officeId)}&salesperson=${encodeURIComponent(salespersonId)}`, { signal: controller.signal, cache: "no-store" }).then(async r => { if(!r.ok) throw Error(); return r.json(); }).then(d => setBrokers(d.docs)).catch(() => {});
+    void fetch(`/api/crm/brokers?mode=registered-options&office=${encodeURIComponent(officeId)}&q=${encodeURIComponent(brokerQuery)}`, { signal: controller.signal, cache: "no-store" }).then(async r => { if(!r.ok) throw Error("Registered brokers could not load"); return r.json(); }).then(d => { setBrokers(d.docs); setBrokerError(""); }).catch((error) => { if (!controller.signal.aborted) { setBrokers([]); setBrokerError(error.message); } });
     return () => controller.abort();
-  }, [brokerEnabled, source, officeId, salespersonId]);
+  }, [brokerEnabled, source, officeId, brokerQuery]);
   const office = offices.find((item) => item.officeId === officeId);
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,7 +81,7 @@ export default function ManualLeadForm({ brokerEnabled = false, onClose, role, c
     }
     const body = {
       officeId, salespersonId,
-      ...(source === "Broker / Channel Partner" ? { brokerId: String(form.get("brokerId") || "") } : {}),
+      ...(source === "Broker" ? { brokerId: String(form.get("brokerId") || "") } : {}),
       name: String(form.get("name") || ""), phone: String(form.get("phone") || ""),
       email: String(form.get("email") || ""), source: String(form.get("source") || ""),
       priority: String(form.get("priority") || "unclassified"),
@@ -117,15 +121,15 @@ export default function ManualLeadForm({ brokerEnabled = false, onClose, role, c
               <label>Customer name <b>*</b><input name="name" required maxLength={120} autoComplete="name" /></label>
               <label>Mobile number <b>*</b><input name="phone" type="tel" required inputMode="tel" maxLength={30} autoComplete="tel" /></label>
               <label>Email address<input name="email" type="email" maxLength={254} autoComplete="email" /></label>
-              {source === "Broker / Channel Partner" && <label>Approved broker <b>*</b><select name="brokerId" key={`${officeId}:${salespersonId}`} required defaultValue=""><option value="" disabled>Select approved broker</option>{brokers.map(b=><option key={b._id} value={b._id}>{b.name}</option>)}</select></label>}
-              <label>Lead source <b>*</b><select name="source" required value={source} onChange={e=>setSource(e.target.value)}><option value="" disabled>Select source</option>{(brokerEnabled ? [...sources,"Broker / Channel Partner"] : sources).map((source) => <option key={source}>{source}</option>)}</select></label>
+              {source === "Broker" && <label>Registered broker <b>*</b><input aria-label="Search registered brokers" placeholder="Search broker name, ID or agency" value={brokerQuery} onChange={e=>{setBrokerQuery(e.target.value);setBrokerId("")}}/><select name="brokerId" required value={brokerId} onChange={e=>setBrokerId(e.target.value)}><option value="" disabled>Select registered broker</option>{brokers.map(b=><option key={b._id} value={b._id}>{b.name} · {b.brokerId} · {b.agencyName} · Invited by {b.invitedByName}</option>)}</select>{brokerError&&<small role="alert">{brokerError}</small>}</label>}
+              <label>Lead source <b>*</b><select name="source" required value={source} onChange={e=>{setSource(e.target.value);setBrokerId("");setBrokerQuery("")}}><option value="" disabled>Select source</option>{(brokerEnabled ? [...sources,"Broker"] : sources).map((source) => <option key={source}>{source}</option>)}</select></label>
               <label>Lead Priority<select name="priority" defaultValue="unclassified"><option value="unclassified" disabled>Select Status</option><option value="hot">Hot</option><option value="warm">Warm</option><option value="cold">Cold</option><option value="junk">Junk</option><option value="eoi-done">EOI Done</option><option value="booking-done">Booking Done</option></select></label>
               <label>Event name<input name="eventName" maxLength={160} /></label>
               <label>Event location<input name="eventLocation" maxLength={160} /></label>
               <label>Interested project <b>*</b><select name="project" required defaultValue=""><option value="" disabled>Select project</option>{projects.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
               <label>Customer budget<input name="budget" maxLength={100} /></label>
               <label>Next follow-up<input name="nextFollowUpAt" type="datetime-local" /></label>
-              {role === "super-admin" && <label>Office <b>*</b><select value={officeId} onChange={(event) => { setOfficeId(event.target.value); setSalespersonId(""); }} required>{offices.map((item) => <option value={item.officeId} key={item.officeId}>{item.officeName}</option>)}</select></label>}
+              {role === "super-admin" && <label>Office <b>*</b><select value={officeId} onChange={(event) => { setOfficeId(event.target.value); setSalespersonId(""); setBrokerId(""); setBrokerQuery(""); }} required>{offices.map((item) => <option value={item.officeId} key={item.officeId}>{item.officeName}</option>)}</select></label>}
               {role !== "super-admin" && <div className="crm-manual-scope">Office: <strong>{office?.officeName || "Unavailable"}</strong></div>}
               {role !== "salesperson" ? <label>Assign salesperson <b>*</b><select value={salespersonId} onChange={(event) => setSalespersonId(event.target.value)} required><option value="">Select eligible salesperson</option>{office?.salespeople.map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}</select></label>
                 : <div className="crm-manual-scope">Assigned to: <strong>{office?.salespeople[0]?.name || "Unavailable"}</strong></div>}

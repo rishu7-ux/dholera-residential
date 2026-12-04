@@ -3,7 +3,8 @@ import { getPayload } from "payload";
 
 import config from "../../../../payload.config";
 import { isSuperAdmin, relationshipId } from "../../../../lib/crm/access";
-import { authorizedManualAssignment, ManualLeadDuplicateError, ManualLeadScanError, manualLeadInputSchema, normalizedManualPhone, persistManualLead } from "../../../../lib/crm/manual-lead-policy";
+import { authorizedManualAssignment, ManualLeadBrokerError, ManualLeadDuplicateError, ManualLeadScanError, manualLeadInputSchema, normalizedManualPhone, persistManualLead } from "../../../../lib/crm/manual-lead-policy";
+import { brokerDeploymentMode } from "../../../../lib/brokers/deployment-policy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -89,6 +90,7 @@ export async function POST(request: Request) {
     const parsed = manualLeadInputSchema.safeParse(json);
     if (!parsed.success) return Response.json({ error: "Check the required lead fields and consent" }, { status: 400, headers });
     const input = parsed.data;
+    if (input.source === "Broker" && !brokerDeploymentMode(process.env)) return Response.json({ error: "Broker lead entry is unavailable" }, { status: 403, headers });
     try { normalizedManualPhone(input.phone); }
     catch { return Response.json({ error: "Invalid mobile number" }, { status: 400, headers }); }
     const scopes = await availableScopes(state.db, state.actor, state.objectId);
@@ -98,12 +100,13 @@ export async function POST(request: Request) {
     }
     let leadId: string;
     try {
-      leadId = await persistManualLead(state.db, state.client, input, scope, String(state.actor.id), state.objectId);
+      leadId = await persistManualLead(state.db, state.client, input, scope, String(state.actor.id), state.objectId, state.actor.role);
     } catch (error) {
       if (error instanceof ManualLeadDuplicateError) {
         return Response.json({ error: "A lead with this phone number or email already exists for this office. Check your lead list before trying again." }, { status: 409, headers });
       }
       if (error instanceof ManualLeadScanError) return Response.json({ error: "Duplicate check unavailable" }, { status: 503, headers });
+      if (error instanceof ManualLeadBrokerError) return Response.json({ error: error.message }, { status: 403, headers });
       throw error;
     }
     return Response.json({ id: leadId }, { status: 201, headers });

@@ -122,6 +122,7 @@ export const CentralLeads: CollectionConfig = {
       { label: "Manual", value: "manual" },
     ] },
     { name: "broker", type: "relationship", relationTo: "crm-brokers", index: true, admin: { readOnly: true }, access: { create: () => false, update: () => false } },
+    { name: "brokerInvitedBy", type: "relationship", relationTo: "users", admin: { readOnly: true }, access: { create: () => false, update: () => false } },
     { name: "source", type: "text", required: true, access: { update: superAdminField } },
     { name: "project", type: "text", access: { update: superAdminField } },
     { name: "message", type: "textarea", access: { update: superAdminField } },

@@ -13,7 +13,7 @@ export async function createInvitation(state: State, input: {name:string;agencyN
   const token=invitation(), now=new Date();
   const session=state.client.startSession(); let brokerId='';
   try {await session.withTransaction(async()=>{
-    const result=await state.db.collection('crm-brokers').insertOne({...input,...mapping,status:'invited',emailState:'queued',legalHold:false,invitationExpiresAt:token.expiresAt,revision:0,createdAt:now,updatedAt:now},{session});
+    const result=await state.db.collection('crm-brokers').insertOne({...input,...mapping,invitedBy:mapping.assignedSalesperson,status:'invited',emailState:'queued',legalHold:false,invitationExpiresAt:token.expiresAt,revision:0,createdAt:now,updatedAt:now},{session});
     brokerId=String(result.insertedId);
     await state.db.collection('crm-broker-private').insertOne({broker:result.insertedId,tokenHash:token.tokenHash,tokenExpiresAt:token.expiresAt,failedAttempts:0,createdAt:now,updatedAt:now},{session});
     await state.db.collection('crm-broker-activities').insertOne({broker:result.insertedId,actor:state.objectId(String(state.actor.id)),actorRole:state.actor.role||'super-admin',office:mapping.office,team:mapping.team,type:'invitation-created',createdAt:now,updatedAt:now},{session});

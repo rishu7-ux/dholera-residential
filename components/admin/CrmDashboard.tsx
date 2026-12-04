@@ -117,7 +117,7 @@ export default async function CrmDashboard({
   return (
     <CrmDashboardClient
       brokerManagementEnabled={brokerDeploymentMode(process.env)!==null}
-      brokerLeadCreationEnabled={brokerDeploymentMode(process.env)==='preview'}
+      brokerLeadCreationEnabled={brokerDeploymentMode(process.env)!==null}
       officeId={String(office.id)}
       teamId={teamId}
       userId={String(user.id)}

@@ -16,7 +16,14 @@ export async function brokerContext(request: Request) {
   const connection = payload.db.connection;
   if (!connection?.db) throw new Error('Database unavailable');
   const objectId = (value: string) => new connection.base.Types.ObjectId(value);
-  const filter = Object.fromEntries(Object.entries(scope).map(([k,v]) => [k,objectId(String(v))]));
+  const filter: Record<string, unknown> = Object.fromEntries(Object.entries(scope).map(([k,v]) => [k,objectId(String(v))]));
+  if (actor.role === 'salesperson') {
+    delete filter.assignedSalesperson;
+    filter.$or = [
+      { invitedBy: objectId(String(actor.id)) },
+      { invitedBy: { $exists: false }, assignedSalesperson: objectId(String(actor.id)) },
+    ];
+  }
   return { payload, actor, filter, db: connection.db, objectId, client: connection.getClient() };
 }
 export function sameOrigin(request: Request) { return request.headers.get('origin') === new URL(request.url).origin; }
