@@ -93,7 +93,17 @@ export function instantBrokerDeletionBlocker(broker:RecordData,privateRecord:Rec
 /** Proposed extension only: company approval must explicitly cover live Atlas
  * ciphertext removal and separately retained backup copies before activation. */
 export type BrokerDocumentDeletionPolicy={version:string;approvedBy:string;approvedAt:string;officeIds:string[];registrationPolicyVersion:string;deleteAtlasCiphertext:true;backupDisposition:'existing-approved-backup-retention'};
-export function approvedBrokerDocumentDeletionPolicy():BrokerDocumentDeletionPolicy|null{return null;}
+/** Company approval recorded 2026-12-04. Applies only to disposable Registered
+ * brokers in the two verified offices. Existing backup retention still applies. */
+export function approvedBrokerDocumentDeletionPolicy():BrokerDocumentDeletionPolicy|null{return {
+ version:'broker-disposable-document-cascade-v1',
+ approvedBy:'Rishu Mishra — Authorized Representative, Omana Projects',
+ approvedAt:'2026-12-04T07:53:46.000Z',
+ officeIds:['6b013381e8ea01522b1d5752','6b0133b5e8ea01522b1d575b'],
+ registrationPolicyVersion:'broker-manual-disposable-registration-delete-v1',
+ deleteAtlasCiphertext:true,
+ backupDisposition:'existing-approved-backup-retention',
+};}
 export function brokerDocumentCascadeBlocker(broker:RecordData,documents:RecordData[],registrationPolicy:RegisteredBrokerDeletionPolicy|null,policy:BrokerDocumentDeletionPolicy|null,now=Date.now()):string|null{
  if(!documents.length)return null;
  if(!['registered','submitted'].includes(String(broker.status))||!registeredBrokerDeletionPermitted(broker.office,registrationPolicy,now))return 'This broker has retained documents and cannot be deleted.';
