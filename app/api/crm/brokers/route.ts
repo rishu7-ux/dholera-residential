@@ -3,6 +3,7 @@ import { relationshipId } from '../../../../lib/crm/access';
 import { createInvitation, resendInvitation } from '../../../../lib/brokers/invitations';
 import { inviteSchema, documentReleaseGates } from '../../../../lib/brokers/policy';
 import { brokerContext, brokerAssignment, sameOrigin, privateHeaders as headers } from '../../../../lib/brokers/runtime';
+import { originalBrokerInviterNames } from '../../../../lib/brokers/attribution';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -22,10 +23,9 @@ export async function GET(request: Request) {
       const search=q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
       const docs=await state.db.collection('crm-brokers').aggregate([
         {$match:{$and:[authorizedFilter,{status:'registered',office:state.objectId(office)},...(q?[{$or:[{name:{$regex:search,$options:'i'}},{brokerId:{$regex:search,$options:'i'}},{agencyName:{$regex:search,$options:'i'}}]}]:[])]}},
-        {$sort:{name:1,_id:1}},{$limit:100},{$lookup:{from:'users',localField:'invitedBy',foreignField:'_id',as:'inviter'}},
-        {$lookup:{from:'users',localField:'assignedSalesperson',foreignField:'_id',as:'assignee'}},
-        {$project:{name:1,brokerId:1,agencyName:1,invitedByName:{$ifNull:[{$arrayElemAt:['$inviter.name',0]},{$arrayElemAt:['$assignee.name',0]}]}}}
-      ]).toArray();return Response.json({docs},{headers});
+        {$sort:{name:1,_id:1}},{$limit:100},
+        {$project:{name:1,brokerId:1,agencyName:1,invitedBy:1,assignedSalesperson:1}}
+      ]).toArray();const names=await originalBrokerInviterNames(state.db,docs);return Response.json({docs:docs.map(b=>({_id:b._id,name:b.name,brokerId:b.brokerId,agencyName:b.agencyName,invitedByName:names.get(String(b._id))||'Unknown'}))},{headers});
     }
     if(url.searchParams.get('mode')==='leads'){
       const priority=url.searchParams.get('priority'),brokerId=url.searchParams.get('broker');
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     const status=url.searchParams.get('status'), q=(url.searchParams.get('q')||'').slice(0,120);
     const filter={...authorizedFilter,...(status==='expired'?{status:'invited',invitationExpiresAt:{$lte:new Date()}}:status?{status}:{}),...(q?{name:{$regex:q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),$options:'i'}}:{})};
     const [docs,total,counts]=await Promise.all([
-      state.db.collection('crm-brokers').aggregate([{$match:filter},{$sort:{createdAt:-1,_id:-1}},{$skip:(page-1)*20},{$limit:20},{$lookup:{from:'users',localField:'assignedSalesperson',foreignField:'_id',as:'assignee',pipeline:[{$project:{name:1}}]}},{$lookup:{from:'users',localField:'invitedBy',foreignField:'_id',as:'inviter',pipeline:[{$project:{name:1}}]}},{$lookup:{from:'crm-offices',localField:'office',foreignField:'_id',as:'officeRecord',pipeline:[{$project:{name:1}}]}},{$project:{name:1,agencyName:1,phone:1,email:1,status:1,revision:1,brokerId:1,submittedAt:1,invitationExpiresAt:1,emailState:1,createdAt:1,office:1,team:1,assignedSalespersonName:{$arrayElemAt:['$assignee.name',0]},invitedByName:{$ifNull:[{$arrayElemAt:['$inviter.name',0]},{$arrayElemAt:['$assignee.name',0]}]},officeName:{$arrayElemAt:['$officeRecord.name',0]}}}]).toArray(),
+      state.db.collection('crm-brokers').aggregate([{$match:filter},{$sort:{createdAt:-1,_id:-1}},{$skip:(page-1)*20},{$limit:20},{$lookup:{from:'users',localField:'assignedSalesperson',foreignField:'_id',as:'assignee',pipeline:[{$project:{name:1}}]}},{$lookup:{from:'crm-offices',localField:'office',foreignField:'_id',as:'officeRecord',pipeline:[{$project:{name:1}}]}},{$project:{name:1,agencyName:1,phone:1,email:1,status:1,revision:1,brokerId:1,submittedAt:1,invitationExpiresAt:1,emailState:1,createdAt:1,office:1,team:1,invitedBy:1,assignedSalesperson:1,assignedSalespersonName:{$arrayElemAt:['$assignee.name',0]},officeName:{$arrayElemAt:['$officeRecord.name',0]}}}]).toArray(),
       state.db.collection('crm-brokers').countDocuments(filter),
       state.db.collection('crm-brokers').aggregate([{$match:authorizedFilter},{$group:{_id:'$status',count:{$sum:1}}}]).toArray(),
     ]);
@@ -53,10 +53,11 @@ export async function GET(request: Request) {
       {$match:{'brokerRecord.0':{$exists:true},...(state.actor.role==='salesperson'?{assignedSalesperson:state.objectId(String(state.actor.id)),office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:state.actor.role==='team-leader'?{office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:{})}},
       {$group:{_id:'$priority',count:{$sum:1}}},
     ]).toArray();
+    const inviterNames=await originalBrokerInviterNames(state.db,docs);
     const ids=docs.map(b=>b._id),ownLead=state.actor.role==='salesperson'?{assignedSalesperson:state.objectId(String(state.actor.id))}:state.actor.role==='team-leader'?{office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:{};
     const perBroker=ids.length?await state.db.collection('central-leads').aggregate([{$match:{broker:{$in:ids},...ownLead}},{$group:{_id:'$broker',count:{$sum:1}}}]).toArray():[];
     const countById=new Map(perBroker.map(row=>[String(row._id),row.count]));
-    return Response.json({docs:docs.map(b=>({...b,totalLeads:countById.get(String(b._id))||0,registeredDeletionPermitted:state.actor.role==='super-admin'&&registeredBrokerDeletionPermitted(b.office,approvedRegisteredBrokerDeletionPolicy())})),total,page,counts,expired,leadCounts,gates:documentReleaseGates()},{headers});
+    return Response.json({docs:docs.map(b=>{const publicBroker={...b};delete publicBroker.invitedBy;delete publicBroker.assignedSalesperson;return {...publicBroker,invitedByName:inviterNames.get(String(b._id))||'Unknown',totalLeads:countById.get(String(b._id))||0,registeredDeletionPermitted:state.actor.role==='super-admin'&&registeredBrokerDeletionPermitted(b.office,approvedRegisteredBrokerDeletionPolicy())}}),total,page,counts,expired,leadCounts,gates:documentReleaseGates()},{headers});
   } catch {return Response.json({error:'Broker management is unavailable for this deployment'},{status:503,headers});}
 }
 export async function POST(request: Request) {

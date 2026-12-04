@@ -3,6 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import mongoose from 'mongoose';
 import {authorizedManualAssignment,ManualLeadBrokerError,ManualLeadDuplicateError,manualLeadInputSchema,persistManualLead} from '../../lib/crm/manual-lead-policy';
+import {originalBrokerInviters} from '../../lib/brokers/attribution';
 import {prepareNoidaLocalStagingEnvironment,resolveNoidaStagingMongoUri} from '../../lib/noida-staging-runtime';
 
 const secret=execFileSync('/usr/bin/security',['find-generic-password','-s','noida-crm-test-uri-20261119','-w'],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
@@ -51,9 +52,17 @@ try {
       const saved=await db.collection('central-leads').findOne({_id:objectId(id)});
       assert.equal(String(saved?.brokerInvitedBy),String(inviters[i]));assert.equal(String(saved?.assignedSalesperson),String(assignee));checks+=2;
     }
+    await db.collection('crm-brokers').updateOne({_id:brokerIds[i]},{$unset:{invitedBy:''}});
+    await db.collection('crm-broker-activities').insertOne({broker:brokerIds[i],type:'reassigned',details:{from:String(inviters[i]),to:String(otherSalespeople[i])},createdAt:new Date(),updatedAt:new Date()});
+    const legacy=await db.collection('crm-brokers').findOne({_id:brokerIds[i]});
+    assert.equal((await originalBrokerInviters(db,[legacy!])).get(String(brokerIds[i])),String(inviters[i]));checks++;
+    const legacyInput=manualLeadInputSchema.parse({...input,phone:`94${String(Date.now()).slice(-8)}`.slice(0,9)+i});
+    const legacyLead=await persistManualLead(db,client,legacyInput,scope,String(inviters[i]),objectId,'salesperson');leadIds.push(objectId(legacyLead));
+    assert.equal(String((await db.collection('central-leads').findOne({_id:objectId(legacyLead)}))?.brokerInvitedBy),String(inviters[i]));checks++;
+    await assert.rejects(persistManualLead(db,client,{...legacyInput,phone:`93${String(Date.now()).slice(-8)}`.slice(0,9)+i},scope,String(otherSalespeople[i]),objectId,'salesperson'),ManualLeadBrokerError);checks++;
   }
   assert.equal(await db.collection('crm-assignment-counters').countDocuments({}),before);checks++;
-  assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:{$in:brokerIds},type:'lead-linked'}),6);checks++;
+  assert.equal(await db.collection('crm-broker-activities').countDocuments({broker:{$in:brokerIds},type:'lead-linked'}),8);checks++;
   console.log(`PASS ${checks} Broker lead source TEST assertions, Noida and Ahmedabad synthetic scopes`);
 }finally{
   if(connected){
@@ -61,7 +70,7 @@ try {
     await db.collection('crm-activities').deleteMany({lead:{$in:leadIds}});
     await db.collection('crm-assignment-notifications').deleteMany({lead:{$in:leadIds}});
     await db.collection('central-leads').deleteMany({_id:{$in:leadIds}});
-    await db.collection('crm-broker-activities').deleteMany({broker:{$in:brokerIds},type:'lead-linked'});
+    await db.collection('crm-broker-activities').deleteMany({broker:{$in:brokerIds}});
     await db.collection('crm-brokers').deleteMany({_id:{$in:brokerIds}});
   }
   await client.close();

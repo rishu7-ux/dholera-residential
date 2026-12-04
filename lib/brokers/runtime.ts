@@ -3,6 +3,7 @@ import config from '../../payload.config';
 import { assignedTeamScope, isSuperAdmin, relationshipId } from '../crm/access';
 import { brokerScope, type BrokerActor } from './policy';
 import {brokerDeploymentMode} from './deployment-policy';
+import {originalBrokerInviters} from './attribution';
 
 export async function brokerContext(request: Request) {
   if (!brokerDeploymentMode(process.env)) throw new Error('Broker registration is not enabled for this deployment');
@@ -19,9 +20,12 @@ export async function brokerContext(request: Request) {
   const filter: Record<string, unknown> = Object.fromEntries(Object.entries(scope).map(([k,v]) => [k,objectId(String(v))]));
   if (actor.role === 'salesperson') {
     delete filter.assignedSalesperson;
+    const legacy=await connection.db.collection('crm-brokers').find({office:filter.office,team:filter.team,invitedBy:{$exists:false}},{projection:{_id:1,assignedSalesperson:1}}).toArray();
+    const original=await originalBrokerInviters(connection.db,legacy);
+    const legacyIds=[...original].filter(([,person])=>person===String(actor.id)).map(([id])=>objectId(id));
     filter.$or = [
       { invitedBy: objectId(String(actor.id)) },
-      { invitedBy: { $exists: false }, assignedSalesperson: objectId(String(actor.id)) },
+      { _id: { $in: legacyIds } },
     ];
   }
   return { payload, actor, filter, db: connection.db, objectId, client: connection.getClient() };

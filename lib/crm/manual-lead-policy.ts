@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import mongoose from "mongoose";
+import { originalBrokerInviters } from "../brokers/attribution";
 
 const sources = ["Event/Exhibition", "Site Visit", "Walk-in", "Personal Meeting", "Cold Calling", "Other", "Broker"] as const;
 const projects = ["omana-projects", "dholera-residential", "dholera-estate-1", "dholera-estate-2", "dholeraestates", "dholeraindustrial"] as const;
@@ -95,12 +96,12 @@ export async function persistManualLead(
     await session.withTransaction(async () => {
       let brokerInvitedBy: mongoose.Types.ObjectId | undefined;
       if (input.source === "Broker") {
-        const broker = await db.collection("crm-brokers").findOne({ _id: objectId(input.brokerId!), status: "registered", office, team,
-          ...(actorRole === "salesperson" ? { $or: [{ invitedBy: actor }, { invitedBy: { $exists: false }, assignedSalesperson: actor }] } : {}) }, { session });
+        const broker = await db.collection("crm-brokers").findOne({ _id: objectId(input.brokerId!), status: "registered", office, team }, { session });
         if (!broker) throw new ManualLeadBrokerError("Select a registered broker in your authorized office and team");
-        const original = broker.invitedBy || broker.assignedSalesperson;
-        if (!original || !mongoose.isValidObjectId(original)) throw new ManualLeadBrokerError("Broker inviter attribution unavailable");
-        brokerInvitedBy=objectId(String(original));
+        const original=(await originalBrokerInviters(db,[broker],session)).get(String(broker._id));
+        if (!original) throw new ManualLeadBrokerError("Broker inviter attribution unavailable");
+        if (actorRole === "salesperson" && original !== actorId) throw new ManualLeadBrokerError("Broker access denied");
+        brokerInvitedBy=objectId(original);
         // Lock against concurrent deletion or reassignment. Linked lead and audit
         // are committed in the same transaction, so failed requests leave neither.
         const lock=await db.collection("crm-brokers").updateOne({_id:broker._id,revision:broker.revision,status:"registered",office,team},{$inc:{revision:1}},{session});
