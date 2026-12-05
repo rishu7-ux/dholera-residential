@@ -68,6 +68,13 @@ try {
       consent: true, idempotencyKey: randomUUID(), assignedSalesperson: new mongoose.Types.ObjectId(String(individuals[0].id)),
       status: "new", createdAt: new Date(), updatedAt: new Date() },
   ]);
+  await db.collection("crm-activities").insertMany([
+    { lead: officeLead, office: new mongoose.Types.ObjectId(officeId), team: new mongoose.Types.ObjectId(teamId),
+      actor: new mongoose.Types.ObjectId(String(officePerson.id)), event: "lead-updated",
+      details: { changes: [{ field: "notes", from: null, to: "Synthetic office update" }] }, createdAt: new Date(), updatedAt: new Date() },
+    { lead: individualLead, actor: new mongoose.Types.ObjectId(String(individuals[0].id)), event: "lead-updated",
+      details: { changes: [{ field: "notes", from: null, to: "Synthetic individual update" }] }, createdAt: new Date(), updatedAt: new Date() },
+  ]);
   const scoped = async (user: NonNullable<typeof adminLogin.user>) => payload.find({ collection: "central-leads", user,
     overrideAccess: false, where: { source: { equals: marker } }, depth: 0, limit: 10 });
   assert.equal((await scoped(adminLogin.user!)).totalDocs, 2);
@@ -78,9 +85,33 @@ try {
   assert.equal((await scoped(otherIndividual.user!)).totalDocs, 0);
   await assert.rejects(payload.find({ collection: "crm-offices", user: individualLogin.user!, overrideAccess: false,
     where: { id: { equals: officeId } }, limit: 1 }), { status: 403 });
+  const { getCrmActivityHistory } = await import("../../lib/crm/activity-history-handler");
+  const recent = async (token:string, officeCode:string, personId?:string) => {
+    const params = new URLSearchParams({mode:"recent",office:officeCode});
+    if(personId)params.set("person",personId);
+    return getCrmActivityHistory(new Request(`https://test.invalid/api/crm/activity-history?${params}`,{
+      headers:{Authorization:`JWT ${token}`},
+    }));
+  };
+  const [leaderRecent, individualRecent, adminIndividualRecent, deniedRecent] = await Promise.all([
+    recent(leaderLogin.token!,office.code),
+    recent(individualLogin.token!,"individual"),
+    recent(adminLogin.token!,"individual",String(individuals[0].id)),
+    recent(leaderLogin.token!,"noida"),
+  ]);
+  assert.equal(leaderRecent.status,200);
+  assert.equal(individualRecent.status,200);
+  assert.equal(adminIndividualRecent.status,200);
+  assert.equal(deniedRecent.status,403);
+  for(const response of [leaderRecent,individualRecent,adminIndividualRecent]){
+    const data=await response.json() as {summary:{uniqueLeads:number;updates:number}};
+    assert.equal(data.summary.uniqueLeads,1);
+    assert.equal(data.summary.updates,1);
+  }
   console.log(JSON.stringify({ result: "PASS", authenticatedRoles: 4, syntheticOffice: true,
-    individualDashboards: 2, leadIsolation: true, crossOfficeDenied: true }));
+    individualDashboards: 2, leadIsolation: true, crossOfficeDenied: true, recentActivityScoped: true }));
 } finally {
+  if (leadIds.length) await db.collection("crm-activities").deleteMany({ lead: { $in: leadIds } });
   if (leadIds.length) await db.collection("central-leads").deleteMany({ _id: { $in: leadIds } });
   if (teamId) await db.collection("crm-teams").deleteOne({ _id: new mongoose.Types.ObjectId(teamId) });
   if (officeId) await db.collection("crm-offices").deleteOne({ _id: new mongoose.Types.ObjectId(officeId) });
