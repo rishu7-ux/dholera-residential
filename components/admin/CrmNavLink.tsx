@@ -46,6 +46,6 @@ export default function CrmNavLink(){
   return <>{visible.map(office=><Link key={String(office.id)} href={`/admin/crm-dashboard?office=${encodeURIComponent(String(office.code||"").trim().toLowerCase())}`} className="crm-admin-entry"><LuLayoutDashboard aria-hidden="true"/> {office.name||office.code} Sales CRM</Link>)}
     {admin&&individuals.map(person=><Link key={person.id} href={`/admin/crm-dashboard?scope=individual&person=${encodeURIComponent(person.id)}`} className="crm-admin-entry"><LuLayoutDashboard aria-hidden="true"/> {person.name||"Individual"} Sales CRM</Link>)}
     {admin&&<Link href="/admin/collections/users?where%5BsalespersonType%5D%5Bequals%5D=individual" className="crm-admin-entry">Individual Salespersons</Link>}
-    {admin&&<Link href="/admin/collections/users/create" className="crm-admin-entry">Create Individual Salesperson</Link>}
+    {admin&&<Link href="/admin/collections/users/create?individual=1" className="crm-admin-entry">Create Individual Salesperson</Link>}
   </>;
 }

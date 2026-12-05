@@ -1,5 +1,5 @@
 import { Brokers, BrokerActivities, BrokerPrivate, BrokerDocuments, BrokerCounters } from "./collections/Brokers";
-import { buildConfig } from "payload";
+import { buildConfig, ValidationError } from "payload";
 import type { CollectionConfig } from "payload";
 import { mongooseAdapter } from "@payloadcms/db-mongodb";
 import {
@@ -29,7 +29,7 @@ import { Estate1Blogs } from "./collections/Estate1Blogs.ts";
 import { OmanaBlogs } from "./collections/OmanaBlogs.ts";
 import { AIKnowledge } from "./collections/AIKnowledge.ts";
 import { CentralLeads, CrmActivities, CrmAssignmentSettings, CrmOffices, CrmTeams } from "./collections/Crm.ts";
-import { crmContentHidden, crmUserRead, isSuperAdmin, legacyLeadAdminAccess, prepareNewCrmUser, preserveCrmUserRole, superAdminField, superAdminOnly } from "./lib/crm/access";
+import { crmContentHidden, crmUserRead, isSuperAdmin, relationshipId, legacyLeadAdminAccess, prepareNewCrmUser, preserveCrmUserRole, superAdminField, superAdminOnly } from "./lib/crm/access";
 import { createPasswordSetupEmail } from "./lib/crm/password-setup-email";
 import { getConfiguredPayloadEmailAdapter } from "./lib/crm/smtp-email-adapter";
 import { handleManualStaffInvitation, handleStaffInvitation } from "./lib/crm/staff-invitation";
@@ -84,6 +84,7 @@ export const Users: CollectionConfig = {
     useAsTitle: "email",
     group: "Users",
     hidden: crmContentHidden,
+    components: { edit: { beforeDocumentControls: ["./components/admin/IndividualSalespersonDefaults.tsx"] } },
   },
 
   access: {
@@ -99,19 +100,23 @@ export const Users: CollectionConfig = {
 
   hooks: {
     beforeValidate: [async ({ data, operation, originalDoc, req }) => {
-      if(operation!=="create"){
-        const updated=preserveCrmUserRole(data,originalDoc);
-        const merged={...originalDoc,...updated};
-        if(merged.role==="salesperson"&&merged.salespersonType==="individual"&&(merged.office||merged.team))throw new Error("Individual salespeople cannot be assigned an office or team");
-        return updated;
+      const invalid = (path: string, message: string): never => { throw new ValidationError({ collection: "users", req, errors: [{ path, message }] }); };
+      let prepared: Record<string, unknown> | undefined;
+      try { prepared = operation === "create" ? prepareNewCrmUser(data) : preserveCrmUserRole(data, originalDoc); }
+      catch (error) {
+        const message = error instanceof Error ? error.message : "Check the staff account details";
+        invalid(message.includes("name") ? "name" : message.includes("office or team") ? "salespersonType" : "role", message);
       }
-      const prepared=prepareNewCrmUser(data) as Record<string,unknown> & {role:string};
-      if(prepared.role!=="salesperson"||prepared.salespersonType!=="individual")return prepared;
-      if(!String(prepared.mobile||"").replace(/\D/g,"").match(/^\d{10,15}$/))throw new Error("An individual salesperson needs a valid mobile number");
-      const manager=String(prepared.reportingManager||"");
-      if(!/^[a-f\d]{24}$/i.test(manager))throw new Error("Select the reporting Super Admin");
-      const record=await req.payload.findByID({collection:"users",id:manager,depth:0,overrideAccess:true,req});
-      if(!isSuperAdmin(record)||record.active===false)throw new Error("Reporting manager must be an active Super Admin");
+      const merged = { ...originalDoc, ...prepared };
+      if (merged.role !== "salesperson" || merged.salespersonType !== "individual") return prepared;
+      if (relationshipId(merged.office) || relationshipId(merged.team)) invalid("salespersonType", "Individual salespeople must not have an office or team. Clear those fields before saving.");
+      if (!/^\d{10,15}$/.test(String(merged.mobile || "").replace(/\D/g, ""))) invalid("mobile", "Enter a mobile number containing 10 to 15 digits.");
+      const manager = relationshipId(merged.reportingManager);
+      if (!/^[a-f\d]{24}$/i.test(manager)) invalid("reportingManager", "Select an existing Super Admin as reporting manager.");
+      let record;
+      try { record = await req.payload.findByID({ collection: "users", id: manager, depth: 0, overrideAccess: true, req }); }
+      catch { invalid("reportingManager", "The selected reporting manager could not be found."); }
+      if (!isSuperAdmin(record) || record?.active === false) invalid("reportingManager", "Reporting manager must be an active Super Admin.");
       return prepared;
     }],
   },
@@ -130,16 +135,18 @@ export const Users: CollectionConfig = {
       access: { update: superAdminField },
     },
     { name: "name", type: "text", required: false },
-    { name: "mobile", type: "text", required: false, access: { update: superAdminField } },
+    { name: "mobile", label: "Mobile Number", type: "text", required: false, access: { update: superAdminField }, admin: { description: "Required for individual salespeople: 10 to 15 digits." } },
     { name: "salespersonType", type: "select", required: false, saveToJWT: true, options: [
       { label: "Office salesperson", value: "office" }, { label: "Individual salesperson", value: "individual" },
     ], access: { update: superAdminField } },
-    { name: "reportingManager", type: "relationship", relationTo: "users", required: false, access: { update: superAdminField } },
-    { name: "office", type: "relationship", relationTo: "crm-offices", saveToJWT: true, index: true, access: { update: superAdminField } },
+    { name: "reportingManager", type: "relationship", relationTo: "users", required: false, access: { update: superAdminField },
+      filterOptions: { and: [{ active: { not_equals: false } }, { or: [{ role: { equals: "super-admin" } }, { role: { exists: false } }, { role: { equals: null } }] }] },
+      admin: { condition: (_, siblingData) => siblingData?.salespersonType === "individual", description: "Reports directly to an existing Super Admin." } },
+    { name: "office", type: "relationship", relationTo: "crm-offices", saveToJWT: true, index: true, access: { update: superAdminField }, admin: { condition: (_, siblingData) => siblingData?.salespersonType !== "individual" } },
     { name: "active", type: "checkbox", required: false, index: true, access: { update: superAdminField } },
     { name: "eligibleForAssignment", type: "checkbox", required: false, index: true, access: { update: superAdminField } },
     { name: "rotationOrder", type: "number", min: 1, index: true, access: { update: superAdminField } },
-    { name: "team", type: "relationship", relationTo: "crm-teams", saveToJWT: true, index: true, access: { update: superAdminField } },
+    { name: "team", type: "relationship", relationTo: "crm-teams", saveToJWT: true, index: true, access: { update: superAdminField }, admin: { condition: (_, siblingData) => siblingData?.salespersonType !== "individual" } },
   ],
 };
 
