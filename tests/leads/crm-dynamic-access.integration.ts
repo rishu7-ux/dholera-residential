@@ -108,10 +108,31 @@ try {
     assert.equal(data.summary.uniqueLeads,1);
     assert.equal(data.summary.updates,1);
   }
+  const { GET: manualOptions } = await import("../../app/api/crm/manual-leads/route");
+  const optionsResponse = await manualOptions(new Request("https://test.invalid/api/crm/manual-leads",{
+    headers:{Authorization:`JWT ${individualLogin.token!}`},
+  }));
+  assert.equal(optionsResponse.status,200);
+  const options = await optionsResponse.json() as {offices:{officeId:string;salespeople:{id:string}[]}[]};
+  assert.deepEqual(options.offices.map(item=>item.officeId),["individual"]);
+  assert.deepEqual(options.offices[0].salespeople.map(item=>item.id),[String(individuals[0].id)]);
+  const {manualLeadInputSchema,persistManualLead}=await import("../../lib/crm/manual-lead-policy");
+  const manualInput=manualLeadInputSchema.parse({name:marker,phone:"9999999997",source:"Walk-in",project:"omana-projects",
+    consent:true,officeId:"individual",salespersonId:String(individuals[0].id)});
+  const manualId=await persistManualLead(db,mongoose.connection.getClient(),manualInput,
+    {officeId:"individual",teamId:"",salespeople:[{id:String(individuals[0].id),name:individuals[0].name||"Individual"}]},
+    String(individuals[0].id),(value?:string)=>new mongoose.Types.ObjectId(value),"salesperson");
+  leadIds.push(new mongoose.Types.ObjectId(manualId));
+  const manualLead=await db.collection("central-leads").findOne({_id:new mongoose.Types.ObjectId(manualId)});
+  assert.equal(String(manualLead?.assignedSalesperson),String(individuals[0].id));
+  assert.equal(manualLead?.office == null,true);
+  assert.equal(manualLead?.team == null,true);
   console.log(JSON.stringify({ result: "PASS", authenticatedRoles: 4, syntheticOffice: true,
-    individualDashboards: 2, leadIsolation: true, crossOfficeDenied: true, recentActivityScoped: true }));
+    individualDashboards: 2, leadIsolation: true, crossOfficeDenied: true, recentActivityScoped: true,
+    individualManualAssignment:true }));
 } finally {
   if (leadIds.length) await db.collection("crm-activities").deleteMany({ lead: { $in: leadIds } });
+  if (leadIds.length) await db.collection("crm-assignment-notifications").deleteMany({ lead: { $in: leadIds } });
   if (leadIds.length) await db.collection("central-leads").deleteMany({ _id: { $in: leadIds } });
   if (teamId) await db.collection("crm-teams").deleteOne({ _id: new mongoose.Types.ObjectId(teamId) });
   if (officeId) await db.collection("crm-offices").deleteOne({ _id: new mongoose.Types.ObjectId(officeId) });
