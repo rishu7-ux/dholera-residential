@@ -77,9 +77,10 @@ export async function persistManualLead(
 ): Promise<string> {
   const phone = normalizedManualPhone(input.phone);
   const email = normalizedManualEmail(input.email);
-  const office = objectId(scope.officeId);
+  const individual=scope.officeId==="individual";
+  const office = individual?undefined:objectId(scope.officeId);
   let scanned = 0;
-  for await (const lead of db.collection("central-leads").find({ office }).project({ phone: 1, email: 1 }).limit(10_001)) {
+  for await (const lead of db.collection("central-leads").find(individual?{assignedSalesperson:objectId(input.salespersonId)}:{ office }).project({ phone: 1, email: 1 }).limit(10_001)) {
     if (++scanned > 10_000) throw new ManualLeadScanError();
     if (duplicateManualContact(lead, phone, email)) throw new ManualLeadDuplicateError();
   }
@@ -87,10 +88,10 @@ export async function persistManualLead(
   if (followUp && !Number.isFinite(followUp.getTime())) throw new Error("Invalid follow-up date");
   const now = new Date();
   const leadId = objectId();
-  const team = objectId(scope.teamId);
+  const team = individual?undefined:objectId(scope.teamId);
   const salesperson = objectId(input.salespersonId);
   const actor = objectId(actorId);
-  if ((input.source === "Broker") !== Boolean(input.brokerId)) throw new ManualLeadBrokerError("Select a registered broker");
+  if ((input.source === "Broker") !== Boolean(input.brokerId) || (individual && input.brokerId)) throw new ManualLeadBrokerError("Select a registered broker in an authorized office");
   const session = client.startSession();
   try {
     await session.withTransaction(async () => {

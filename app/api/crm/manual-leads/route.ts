@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const id = (value: unknown) => typeof value === "string" && /^[a-f\d]{24}$/i.test(value);
 
-type Actor = { id: string | number; role?: string | null; office?: string | number | { id?: string | number } | null; team?: string | number | { id?: string | number } | null; active?: boolean | null };
+type Actor = { id: string | number; role?: string | null; office?: string | number | { id?: string | number } | null; team?: string | number | { id?: string | number } | null; salespersonType?:string|null; active?: boolean | null };
 type Db = NonNullable<typeof mongoose.connection.db>;
 type Person = { _id: mongoose.Types.ObjectId; name?: string; office?: unknown; team?: unknown; active?: boolean; eligibleForAssignment?: boolean; role?: string };
 
@@ -20,12 +20,16 @@ async function availableScopes(db: Db, actor: Actor, objectId: (value: string) =
   const admin = isSuperAdmin(actor);
   const actorOffice = relationshipId(actor.office);
   const actorTeam = relationshipId(actor.team);
-  if (actor.active === false || (!admin && (!id(actorOffice) || !id(actorTeam)))) return [];
+  if (actor.active === false) return [];
+  if(actor.role==="salesperson" && actor.salespersonType==="individual"){
+    const person=await db.collection<Person>("users").findOne({_id:objectId(String(actor.id)),role:"salesperson",salespersonType:"individual",active:true});
+    return person?[{officeId:"individual",officeName:"Individual Salespersons",teamId:"",salespeople:[{id:String(person._id),name:person.name||"Salesperson"}]}]:[];
+  }
+  if(!admin && (!id(actorOffice)||!id(actorTeam)))return [];
   const offices = await db.collection("crm-offices").find({
     active: true,
     ...(admin ? {} : { _id: objectId(actorOffice) }),
-    code: { $in: ["noida", "ahmedabad"] },
-  }).project({ _id: 1, name: 1, code: 1 }).limit(2).toArray();
+  }).project({ _id: 1, name: 1, code: 1 }).toArray();
   const result: Array<{ officeId: string; officeName: string; teamId: string; salespeople: Array<{ id: string; name: string }> }> = [];
   for (const office of offices) {
     const team = await db.collection("crm-teams").findOne({
@@ -39,7 +43,7 @@ async function availableScopes(db: Db, actor: Actor, objectId: (value: string) =
       _id: { $in: members.filter(id).map(objectId) },
       role: "salesperson", active: true, eligibleForAssignment: true,
       office: office._id, team: team._id,
-    }).project({ _id: 1, name: 1 }).limit(100).toArray();
+    }).project({ _id: 1, name: 1 }).toArray();
     const eligible = people.filter((person) => members.includes(String(person._id)))
       .map((person) => ({ id: String(person._id), name: person.name || "Salesperson" }));
     if (actor.role === "salesperson") {
@@ -48,6 +52,10 @@ async function availableScopes(db: Db, actor: Actor, objectId: (value: string) =
     } else {
       result.push({ officeId: String(office._id), officeName: String(office.name || office.code), teamId: String(team._id), salespeople: eligible });
     }
+  }
+  if(admin){
+    const people=await db.collection<Person>("users").find({role:"salesperson",salespersonType:"individual",active:true}).project({_id:1,name:1}).toArray();
+    if(people.length)result.push({officeId:"individual",officeName:"Individual Salespersons",teamId:"",salespeople:people.map(person=>({id:String(person._id),name:person.name||"Salesperson"}))});
   }
   return result;
 }

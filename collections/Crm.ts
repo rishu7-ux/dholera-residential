@@ -9,6 +9,15 @@ export const CrmOffices: CollectionConfig = {
   labels: { singular: "CRM Office", plural: "CRM Offices" },
   admin: { useAsTitle: "name", group: "Sales CRM", hidden: crmContentHidden },
   access: { create: superAdminOnly, read: crmOfficeRead, update: superAdminOnly, delete: superAdminOnly },
+  hooks: {beforeValidate:[({data})=>{
+    if(data?.code!==undefined){
+      const code=String(data.code).trim().toLowerCase();
+      if(!/^[a-z0-9][a-z0-9-]{0,63}$/.test(code))throw new Error("Office code must use letters, numbers and hyphens");
+      if(code==="individual")throw new Error("Individual is reserved for personal CRM dashboards");
+      return {...data,code};
+    }
+    return data;
+  }]},
   fields: [
     { name: "name", type: "text", required: true, unique: true },
     { name: "code", type: "text", required: true, unique: true, index: true },
@@ -30,6 +39,22 @@ export const CrmTeams: CollectionConfig = {
     { name: "active", type: "checkbox", required: true, defaultValue: true },
   ],
   timestamps: true,
+};
+
+export const CrmAssignmentSettings: CollectionConfig = {
+  slug: "crm-assignment-settings",
+  labels: {singular:"Lead Assignment Setting",plural:"Lead Assignment Settings"},
+  admin: {useAsTitle:"key",group:"Sales CRM",hidden:crmContentHidden},
+  access: {create:superAdminOnly,read:superAdminOnly,update:superAdminOnly,delete:superAdminOnly},
+  hooks: {beforeValidate:[({data})=>({...data,key:"global"})]},
+  fields: [
+    {name:"key",type:"text",required:true,unique:true,defaultValue:"global",admin:{readOnly:true}},
+    {name:"mode",type:"select",required:true,defaultValue:"automatic-equal",options:[
+      {label:"Automatic Equal Distribution",value:"automatic-equal"},
+      {label:"Manual Assignment",value:"manual"},
+    ]},
+  ],
+  timestamps:true,
 };
 
 const leadStatuses = [
@@ -74,12 +99,12 @@ export const CentralLeads: CollectionConfig = {
         return value == null ? null : String(value);
       };
       const officeId = relationKey(doc.office);
-      if (officeId) {
+      if (officeId || doc.assignedSalesperson) {
         // Payload commits the lead and afterChange writes through the same req transaction.
         // One grouped record represents one successful meaningful edit.
         const update = await req.payload.create({
           collection: "crm-activities", overrideAccess: true, req,
-          data: { lead: doc.id, office: officeId, team: relationKey(doc.team),
+          data: { lead: doc.id, office: officeId || undefined, team: relationKey(doc.team),
             assignedSalesperson: relationKey(doc.assignedSalesperson), actor,
             event: "lead-updated", details: { changes, actorRole: req.user ? (req.user.role || "super-admin") : "system" } },
         });
@@ -92,7 +117,7 @@ export const CentralLeads: CollectionConfig = {
           ...(followUp ? [{ event: "follow-up-scheduled", change: followUp }] : []),
         ]) {
           await req.payload.create({ collection: "crm-activities", overrideAccess: true, req,
-            data: { lead: doc.id, office: officeId, team: relationKey(doc.team),
+            data: { lead: doc.id, office: officeId || undefined, team: relationKey(doc.team),
               assignedSalesperson: relationKey(doc.assignedSalesperson), actor,
               event: item.event as "assigned" | "reassigned" | "follow-up-scheduled",
               details: { from: item.change.from, to: item.change.to, supplementalTo: update.id } },
@@ -132,7 +157,7 @@ export const CentralLeads: CollectionConfig = {
     { name: "consentRecordedAt", type: "date", access: { update: superAdminField }, admin: { readOnly: true } },
     { name: "consentDisclosureVersion", type: "text", access: { update: superAdminField }, admin: { readOnly: true } },
     { name: "idempotencyKey", type: "text", required: true, unique: true, index: true, access: { update: superAdminField }, admin: { readOnly: true } },
-    { name: "office", type: "relationship", relationTo: "crm-offices", required: true, index: true, access: { update: superAdminField } },
+    { name: "office", type: "relationship", relationTo: "crm-offices", required: false, index: true, access: { update: superAdminField } },
     { name: "team", type: "relationship", relationTo: "crm-teams", index: true, access: { update: superAdminField } },
     { name: "assignedSalesperson", type: "relationship", relationTo: "users", index: true, access: { update: superAdminField } },
     { name: "assignedAt", type: "date", access: { update: superAdminField }, admin: { readOnly: true } },
@@ -168,7 +193,7 @@ export const CrmActivities: CollectionConfig = {
   access: { create: () => false, read: crmActivityRead, update: () => false, delete: () => false },
   fields: [
     { name: "lead", type: "relationship", relationTo: "central-leads", required: true, index: true },
-    { name: "office", type: "relationship", relationTo: "crm-offices", required: true, index: true },
+    { name: "office", type: "relationship", relationTo: "crm-offices", required: false, index: true },
     { name: "team", type: "relationship", relationTo: "crm-teams", index: true },
     { name: "assignedSalesperson", type: "relationship", relationTo: "users", index: true },
     { name: "actor", type: "relationship", relationTo: "users" },

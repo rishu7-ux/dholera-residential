@@ -76,13 +76,15 @@ export async function handleManualStaffInvitation(req: PayloadRequest): Promise<
     if (role !== "salesperson" && role !== "team-leader") {
       return Response.json({ error: "Staff account required" }, { status: 404, headers });
     }
-    const officeId = relationshipId((invitee as typeof invitee & { office?: unknown }).office);
+    const staff = invitee as typeof invitee & { office?: unknown; salespersonType?: string; team?: unknown };
+    const officeId = relationshipId(staff.office);
+    const individual = role === "salesperson" && staff.salespersonType === "individual" && !officeId && !relationshipId(staff.team);
     const office = officeId ? await req.payload.find({
       collection: "crm-offices", where: { id: { equals: officeId } },
       limit: 1, depth: 0, req, overrideAccess: false,
     }) : null;
-    if (!office || !selectCrmOffice(actor, office.docs, null) &&
-        !selectCrmOffice(actor, office.docs, "ahmedabad")) {
+    const selected = office?.docs[0]?.code ? selectCrmOffice(actor, office.docs, office.docs[0].code) : null;
+    if (!individual && !selected) {
       return Response.json({ error: "CRM staff account required" }, { status: 404, headers });
     }
     const token = await req.payload.forgotPassword({

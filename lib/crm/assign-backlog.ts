@@ -5,8 +5,9 @@ import { assertAtomicIndexes } from "./ingest";
 const COUNTER_KEY = "noida-shared-lead-round-robin";
 
 /** Assign a bounded, oldest-first batch. Each lead and counter advance commit together. */
-export async function assignNoidaBacklog(limit: number, officeCode: "noida" | "ahmedabad" = "noida"): Promise<{ assigned: number; remaining: number }> {
+export async function assignNoidaBacklog(limit: number, officeCode = "noida"): Promise<{ assigned: number; remaining: number }> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new Error("Invalid backlog batch size");
+  if(!/^[a-z0-9][a-z0-9-]{0,63}$/.test(officeCode))throw new Error("Invalid office code");
   await connectDB();
   const db = mongoose.connection.db;
   if (!db) throw new Error("CRM database is unavailable");

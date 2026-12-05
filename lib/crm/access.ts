@@ -8,6 +8,7 @@ type CrmUser = {
   active?: boolean | null;
   office?: string | number | { id?: string | number } | null;
   team?: string | number | { id?: string | number } | null;
+  salespersonType?: string | null;
 };
 
 export function relationshipId(value: unknown) {
@@ -38,6 +39,9 @@ export function prepareNewCrmUser(data: Record<string, unknown> | undefined) {
   const eligibleForAssignment = data?.eligibleForAssignment == null ? true : data.eligibleForAssignment;
   if (typeof active !== "boolean" || typeof eligibleForAssignment !== "boolean") {
     throw new Error("CRM user status must be a checkbox value");
+  }
+  if (role === "salesperson" && data?.salespersonType === "individual" && (data.office || data.team)) {
+    throw new Error("Individual salespeople cannot be assigned an office or team");
   }
 
   return { ...data, name, role, active, eligibleForAssignment };
@@ -160,6 +164,7 @@ export const crmLeadRead: Access = async ({ req }) => {
     return scope ? scope.where : false;
   }
   if (user.role === "salesperson") {
+    if(user.salespersonType === "individual") return user.id ? ({assignedSalesperson:{equals:String(user.id)}} as Where) : false;
     const office = relationshipId(user.office);
     const team = relationshipId(user.team);
     return user.id && office && team ? ({ and: [

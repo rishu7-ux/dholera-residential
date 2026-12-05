@@ -106,19 +106,27 @@ export function createActivityHistoryHandler(resolveContext: typeof context) {
       activities: rows.map((row) => activityRow(row, people)), page, total, hasMore: page * 50 < total }, { headers });
     }
 
-    if (mode !== "recent" || state.actor.role === "salesperson") return fail(403, "Activity access denied");
+    if (mode !== "recent") return fail(403, "Activity access denied");
     const officeCode = url.searchParams.get("office");
-    if (officeCode !== "noida" && officeCode !== "ahmedabad") return fail(400, "Invalid office");
-    const offices = await state.payload.find({ collection: "crm-offices", where: { and: [
+    if (!officeCode || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(officeCode)) return fail(400, "Invalid office");
+    const individual = officeCode === "individual";
+    const personId = individual ? (state.actor.role === "salesperson" && (state.actor as Actor & { salespersonType?: string }).salespersonType === "individual"
+      ? String(state.actor.id) : url.searchParams.get("person") || "") : "";
+    if (individual) {
+      if (!oid(personId) || (!isSuperAdmin(state.actor) && personId !== String(state.actor.id))) return fail(403, "Individual activity denied");
+      const person = await state.db.collection("users").findOne({ _id: state.objectId(personId), role: "salesperson", salespersonType: "individual", active: true }, { projection: { _id: 1 } });
+      if (!person) return fail(403, "Individual activity denied");
+    } else if (state.actor.role === "salesperson") return fail(403, "Activity access denied");
+    const offices = individual ? null : await state.payload.find({ collection: "crm-offices", where: { and: [
       { code: { equals: officeCode } }, { active: { equals: true } },
     ] }, user: state.actor as never, overrideAccess: false, depth: 0, limit: 2 });
-    if (offices.totalDocs !== 1) return fail(403, "CRM office access denied");
-    const officeId = String(offices.docs[0].id);
-    if (!isSuperAdmin(state.actor) && relationshipId(state.actor.office) !== officeId) return fail(403, "CRM office access denied");
-    const scope = state.actor.role === "team-leader" ? await assignedTeamScope(state.actor as never, state.payload) : null;
+    if (!individual && offices?.totalDocs !== 1) return fail(403, "CRM office access denied");
+    const officeId = individual ? "" : String(offices!.docs[0].id);
+    if (!individual && !isSuperAdmin(state.actor) && relationshipId(state.actor.office) !== officeId) return fail(403, "CRM office access denied");
+    const scope = !individual && state.actor.role === "team-leader" ? await assignedTeamScope(state.actor as never, state.payload) : null;
     if (state.actor.role === "team-leader" && !scope) return fail(403, "CRM team access denied");
     const teamFilter = url.searchParams.get("team") || "";
-    if (teamFilter && (!isSuperAdmin(state.actor) || !oid(teamFilter))) return fail(403, "Team filter denied");
+    if (teamFilter && (individual || !isSuperAdmin(state.actor) || !oid(teamFilter))) return fail(403, "Team filter denied");
     if (teamFilter && !(await state.db.collection("crm-teams").findOne({
       _id: state.objectId(teamFilter), office: state.objectId(officeId),
     }, { projection: { _id: 1 } }))) return fail(403, "Team filter denied");
@@ -136,13 +144,13 @@ export function createActivityHistoryHandler(resolveContext: typeof context) {
     const end = new Date(start.getTime() + 86_400_000);
     const page = Number(url.searchParams.get("page") || "1");
     if (!Number.isSafeInteger(page) || page < 1 || page > Number.MAX_SAFE_INTEGER / 20) return fail(400, "Invalid page");
-    const match = { office: state.objectId(officeId), ...updateMatch,
+    const match = { ...(individual ? {} : { office: state.objectId(officeId) }), ...updateMatch,
       createdAt: { $gte: start, $lt: end }, ...(actorFilter ? { actor: state.objectId(actorFilter) } : {}) };
     const pipeline = [
       { $match: match },
       { $lookup: { from: "central-leads", localField: "lead", foreignField: "_id", as: "currentLead" } },
       { $unwind: "$currentLead" },
-      { $match: { "currentLead.office": state.objectId(officeId),
+      { $match: { ...(individual ? { "currentLead.assignedSalesperson": state.objectId(personId) } : { "currentLead.office": state.objectId(officeId) }),
         ...(scope ? { "currentLead.team": state.objectId(scope.teamId) } : {}),
         ...(teamFilter ? { "currentLead.team": state.objectId(teamFilter) } : {}) } },
     ];
@@ -178,10 +186,10 @@ export function createActivityHistoryHandler(resolveContext: typeof context) {
     const people = await actorNames(state, rows);
     const includeOptions = url.searchParams.get("options") === "1";
     const [teams, staff] = await Promise.all([
-      includeOptions && isSuperAdmin(state.actor) ? state.db.collection("crm-teams").find({
+      includeOptions && isSuperAdmin(state.actor) && !individual ? state.db.collection("crm-teams").find({
         office: state.objectId(officeId),
       }).project({ name: 1, active: 1 }).toArray() : Promise.resolve([]),
-      includeOptions ? state.db.collection("users").find({ role: "salesperson", office: state.objectId(officeId),
+      includeOptions ? state.db.collection("users").find({ role: "salesperson", ...(individual ? { _id: state.objectId(personId) } : { office: state.objectId(officeId) }),
         ...(scope ? { team: state.objectId(scope.teamId) } : {}),
       }).project({ name: 1 }).toArray() : Promise.resolve([]),
     ]);

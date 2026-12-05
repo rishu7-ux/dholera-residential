@@ -124,7 +124,6 @@ export async function prepareCrmEmailJobs(db: Db, startAt: Date, now = new Date(
   const offices = await db.collection("crm-offices").find({ active: true })
     .project({ _id: 1, code: 1 }).limit(100).toArray();
   for (const office of offices) {
-    if (!["noida", "ahmedabad"].includes(String(office.code || "").trim().toLowerCase())) continue;
     const teams = await db.collection("crm-teams").find({ office: office._id, active: true })
       .project({ _id: 1, teamLeader: 1 }).limit(2).toArray();
     if (teams.length !== 1) continue;
@@ -213,11 +212,13 @@ export async function dispatchOneCrmEmailJob(
     } else {
       const [lead, salesperson] = await Promise.all([
         db.collection("central-leads").findOne({ _id: job.lead }, { projection: { name: 1, phone: 1, email: 1, project: 1, message: 1, website: 1, leadType: 1, source: 1, status: 1, office: 1, team: 1, assignedSalesperson: 1, nextFollowUpAt: 1, assignedAt: 1 } }),
-        db.collection("users").findOne({ _id: job.salesperson }, { projection: { role: 1, active: 1, office: 1, team: 1, email: 1, name: 1 } }),
+        db.collection("users").findOne({ _id: job.salesperson }, { projection: { role: 1, active: 1, office: 1, team: 1, salespersonType: 1, email: 1, name: 1 } }),
       ]);
+      const validScope=salesperson?.salespersonType==="individual"
+        ? !lead?.office && !lead?.team && !salesperson.office && !salesperson.team
+        : sameId(lead?.office,salesperson?.office) && sameId(lead?.team,salesperson?.team);
       if (!lead || !salesperson || salesperson.role !== "salesperson" || salesperson.active !== true ||
-        !sameId(lead.assignedSalesperson, job.salesperson) || !sameId(lead.office, salesperson.office) ||
-        !sameId(lead.team, salesperson.team) || !validEmail(salesperson.email)) return blocked("invalid-current-assignee");
+        !sameId(lead.assignedSalesperson, job.salesperson) || !validScope || !validEmail(salesperson.email)) return blocked("invalid-current-assignee");
       const dueAt = date(lead.nextFollowUpAt);
       if (job.kind === "reminder" || job.kind === "overdue") {
         if (!dueAt || !job.dueAt || dueAt.getTime() !== job.dueAt.getTime() ||

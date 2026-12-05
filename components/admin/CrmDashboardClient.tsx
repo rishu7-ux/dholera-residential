@@ -77,7 +77,7 @@ type Props = {
   officeId: string;
   teamId: string;
   userId: string;
-  officeCode: "noida" | "ahmedabad";
+  officeCode: string;
   officeName: string;
   role: Role;
   name: string;
@@ -181,7 +181,7 @@ const initialFilters: Filters = {
 
 function reportURL(
   filters: Filters,
-  officeCode: "noida" | "ahmedabad",
+  officeCode: string,
   format: "json" | "csv" | "xlsx" | "pdf" = "json",
 ) {
   const query = new URLSearchParams({
@@ -203,7 +203,7 @@ function reportURL(
 
 async function getReport(
   filters: Filters,
-  officeCode: "noida" | "ahmedabad",
+  officeCode: string,
   signal: AbortSignal,
 ): Promise<Report> {
   const response = await fetch(reportURL(filters, officeCode), {
@@ -261,8 +261,8 @@ export default function CrmDashboardClient({
   name,
   roster,
 }: Props) {
-  const [draft, setDraft] = useState<Filters>(initialFilters);
-  const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [draft, setDraft] = useState<Filters>(()=>officeCode==="individual"?{...initialFilters,salesperson:userId}:initialFilters);
+  const [filters, setFilters] = useState<Filters>(()=>officeCode==="individual"?{...initialFilters,salesperson:userId}:initialFilters);
   const [report, setReport] = useState<Report | null>(null);
   const [todayReport, setTodayReport] = useState<Report | null>(null);
   const [reportAsOf, setReportAsOf] = useState(0);
@@ -311,7 +311,7 @@ export default function CrmDashboardClient({
 
   useEffect(() => {
     const controller = new AbortController();
-    const dailyFilters: Filters = { ...initialFilters, period: "daily" };
+    const dailyFilters: Filters = { ...initialFilters, period: "daily",...(officeCode==="individual"?{salesperson:userId}:{}) };
     Promise.all([
       getReport(filters, officeCode, controller.signal),
       getReport(dailyFilters, officeCode, controller.signal),
@@ -358,7 +358,7 @@ export default function CrmDashboardClient({
         }
       });
     return () => controller.abort();
-  }, [filters, role, roster, officeCode]);
+  }, [filters, role, roster, officeCode, userId]);
 
   // A history restoration must recheck Payload auth before exposing cached CRM data.
   useEffect(() => {
@@ -436,7 +436,7 @@ export default function CrmDashboardClient({
     setLoading(true);
     setError("");
     setPerformanceError(false);
-    setFilters({ ...draft });
+    setFilters({ ...draft, ...(officeCode === "individual" ? { salesperson: userId } : {}) });
   }
 
   function openLeadKpi(view: LeadKpiView) {
@@ -541,9 +541,9 @@ export default function CrmDashboardClient({
             .map((item) => (
               <Fragment key={item.label}>
               <Link
-                href={item.label === "Dashboard" ? `/admin/crm-dashboard?office=${officeCode}`
+                href={item.label === "Dashboard" ? officeCode==="individual"?`/admin/crm-dashboard?scope=individual${role==="super-admin"?`&person=${encodeURIComponent(userId)}`:""}`:`/admin/crm-dashboard?office=${officeCode}`
                   : item.href.startsWith("/admin/collections/central-leads")
-                    ? `${item.href}${item.href.includes("?") ? "&" : "?"}where%5Boffice%5D%5Bequals%5D=${encodeURIComponent(officeId)}`
+                    ? officeCode==="individual"?`${item.href}${item.href.includes("?") ? "&" : "?"}where%5BassignedSalesperson%5D%5Bequals%5D=${encodeURIComponent(userId)}`:`${item.href}${item.href.includes("?") ? "&" : "?"}where%5Boffice%5D%5Bequals%5D=${encodeURIComponent(officeId)}`
                     : item.href}
                 className={`crm-nav__link${item.label === "Dashboard" && brokerView === null ? " crm-nav__link--active" : ""}`}
                 title={collapsed ? item.label : undefined}
@@ -570,7 +570,7 @@ export default function CrmDashboardClient({
           <div className="crm-sidebar__scope">
             <LuBuilding2 aria-hidden="true" />
             <div>
-              <strong>{officeName} office</strong>
+              <strong>{officeName}{officeCode === "individual" ? " CRM" : " office"}</strong>
               <span>Role-scoped access</span>
             </div>
           </div>
@@ -585,7 +585,7 @@ export default function CrmDashboardClient({
           </button>
         </div>
       </aside>
-      {addLeadOpen && <ManualLeadForm brokerEnabled={brokerLeadCreationEnabled} onClose={() => setAddLeadOpen(false)} role={role} currentOfficeId={officeId} />}
+      {addLeadOpen && <ManualLeadForm brokerEnabled={brokerLeadCreationEnabled && officeCode !== "individual"} onClose={() => setAddLeadOpen(false)} role={role} currentOfficeId={officeCode === "individual" ? "individual" : officeId} />}
       <div className="crm-main">
         <header className="crm-topbar">
           <div className="crm-topbar__left">
@@ -760,7 +760,7 @@ export default function CrmDashboardClient({
                 <option value={source.label} key={source.label} />
               ))}
             </datalist>
-            {role !== "salesperson" && (
+            {role !== "salesperson" && officeCode !== "individual" && (
               <label>
                 Salesperson
                 <select
@@ -1106,7 +1106,7 @@ export default function CrmDashboardClient({
                     </h2>
                   </div>
                   <Link
-                    href={`/admin/collections/central-leads?where%5Boffice%5D%5Bequals%5D=${encodeURIComponent(officeId)}`}
+                    href={officeCode === "individual" ? `/admin/collections/central-leads?where%5BassignedSalesperson%5D%5Bequals%5D=${encodeURIComponent(userId)}` : `/admin/collections/central-leads?where%5Boffice%5D%5Bequals%5D=${encodeURIComponent(officeId)}`}
                     className="crm-text-link"
                   >
                     Open lead workspace <LuArrowRight aria-hidden="true" />
@@ -1249,7 +1249,7 @@ export default function CrmDashboardClient({
                 </div>
               </section>
 
-              {role !== "salesperson" && <RecentLeadUpdates key={officeCode} officeCode={officeCode} role={role} onViewHistory={setHistoryLeadId} />}
+              {(role !== "salesperson" || officeCode === "individual") && <RecentLeadUpdates key={`${officeCode}:${userId}`} officeCode={officeCode} role={role} personId={officeCode === "individual" ? userId : undefined} onViewHistory={setHistoryLeadId} />}
 
               {role !== "salesperson" && <section
                 className="crm-reports"

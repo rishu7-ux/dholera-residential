@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 
 import connectDB from "../mongodb";
+import { globalRotation } from "./global-rotation";
 
 export type CentralLeadInput = {
   name: string;
@@ -22,8 +23,7 @@ export type CentralLeadInput = {
 };
 
 const NOIDA_CODE = "noida";
-const COUNTER_KEY = "noida-shared-lead-round-robin";
-const OFFICE_ALTERNATION_KEY = "crm-shared-office-alternation";
+const GLOBAL_COUNTER_KEY = "crm-global-equal-distribution-v1";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const LEGACY_COLLECTIONS: Record<CentralLeadInput["website"], Partial<Record<CentralLeadInput["leadType"], string>>> = {
@@ -177,41 +177,37 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
       const noidaOffice = officeResult;
       if (!noidaOffice || noidaOffice.active === false) throw new Error("Noida CRM office is inactive");
 
-      const ahmedabadOffices = await db.collection("crm-offices")
-        .find({ active: true, code: /^\s*ahmedabad\s*$/i }, { session }).limit(2).toArray();
-      if (ahmedabadOffices.length > 1) throw new Error("Ahmedabad CRM office is ambiguous");
-      let office = noidaOffice;
-      if (ahmedabadOffices.length === 1) {
-        // The compound unique key serializes concurrent office turns. This advance,
-        // the office-specific assignment advance, and the lead commit together.
-        const officeTurn = await db.collection("crm-assignment-counters").findOneAndUpdate(
-          { key: OFFICE_ALTERNATION_KEY, office: noidaOffice._id },
-          { $inc: { sequence: 1 }, $setOnInsert: { createdAt: now }, $set: { updatedAt: now } },
-          { upsert: true, returnDocument: "after", session },
-        );
-        const turn = Number(officeTurn?.sequence);
-        if (!Number.isSafeInteger(turn) || turn < 1) throw new Error("CRM office turn is invalid");
-        if (turn % 2 === 0) office = ahmedabadOffices[0];
-      }
-
-      const salespeople = await db.collection("users").find({
-        role: "salesperson",
-        office: office._id,
-        active: true,
-        eligibleForAssignment: true,
-      }, { session }).sort({ rotationOrder: 1, email: 1, _id: 1 }).toArray();
-
-      let salesperson = null;
+      const settings=await db.collection("crm-assignment-settings").findOne({key:"global"},{session,projection:{mode:1}});
+      if(settings && !["automatic-equal","manual"].includes(String(settings.mode)))throw new Error("Invalid CRM assignment mode");
+      const offices = await db.collection("crm-offices").find({active:true},{session}).toArray();
+      const officeById = new Map(offices.map(item=>[String(item._id),item]));
+      const teams = await db.collection("crm-teams").find({active:true,office:{$in:offices.map(item=>item._id)}},{session}).toArray();
+      const teamById = new Map(teams.map(item=>[String(item._id),item]));
+      const staff = await db.collection("users").find({role:"salesperson",active:true,eligibleForAssignment:true},{session}).toArray();
+      const eligible=staff.filter(person=>{
+        if(person.salespersonType==="individual")return !person.office && !person.team;
+        const office=officeById.get(String(person.office||""));
+        const team=teamById.get(String(person.team||""));
+        return Boolean(office && team && String(team.office)===String(office._id) &&
+          Array.isArray(team.salespeople) && team.salespeople.some((id:unknown)=>String(id)===String(person._id)));
+      });
+      const rotation=settings?.mode==="manual"?[]:globalRotation(eligible.map(person=>({id:String(person._id),officeId:person.office?String(person.office):undefined,
+        officeCode:officeById.get(String(person.office||""))?.code,salespersonType:person.salespersonType,
+        teamId:person.team?String(person.team):undefined,rotationOrder:person.rotationOrder,email:person.email})));
+      const staffById=new Map(eligible.map(person=>[String(person._id),person]));
+      let salesperson: typeof staff[number] | undefined;
       let sequence: number | undefined;
-      if (salespeople.length > 0) {
+      if (rotation.length > 0) {
         const counter = await db.collection("crm-assignment-counters").findOneAndUpdate(
-          { key: COUNTER_KEY, office: office._id },
+          { key: GLOBAL_COUNTER_KEY, office: noidaOffice._id },
           { $inc: { sequence: 1 }, $setOnInsert: { createdAt: new Date() }, $set: { updatedAt: new Date() } },
           { upsert: true, returnDocument: "after", session },
         );
-        sequence = Number(counter?.sequence || 1);
-        salesperson = salespeople[(sequence - 1) % salespeople.length];
+        sequence = Number(counter?.sequence);
+        if(!Number.isSafeInteger(sequence)||sequence<1)throw new Error("CRM global rotation is invalid");
+        salesperson = staffById.get(rotation[(sequence - 1) % rotation.length].id);
       }
+      const office=salesperson?.office?officeById.get(String(salesperson.office)):undefined;
 
       // Integration tests can inject a failure after the counter update and
       // before lead insertion to verify MongoDB rolls the entire unit back.
@@ -227,12 +223,12 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
         idempotencyKey,
         consentRecordedAt: input.consent ? now : undefined,
         consentDisclosureVersion: input.consent ? `${input.website}:${input.source}:v1` : undefined,
-        office: office._id,
+        office: office?._id ?? (salesperson ? undefined : noidaOffice._id),
         team: salesperson?.team,
         assignedSalesperson: salesperson?._id,
         assignedAt: salesperson ? now : undefined,
         assignmentSequence: sequence,
-        unassignedReason: salesperson ? undefined : `No active salesperson is configured for the ${String(office.name || office.code)} office.`,
+        unassignedReason: salesperson ? undefined : settings?.mode==="manual"?"Manual assignment mode is enabled.":"No active eligible CRM salesperson is configured.",
         status: "new",
         createdAt: now,
         updatedAt: now,
@@ -241,12 +237,12 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
       testHooks.beforeActivityInsert?.();
       await db.collection("crm-activities").insertMany([
         {
-          _id: new mongoose.Types.ObjectId(), lead: leadId, office: office._id,
+          _id: new mongoose.Types.ObjectId(), lead: leadId, office: office?._id ?? (salesperson ? undefined : noidaOffice._id),
           assignedSalesperson: salesperson?._id, event: "created",
           details: { website: input.website, source: input.source }, createdAt: now, updatedAt: now,
         },
         ...(salesperson ? [{
-          _id: new mongoose.Types.ObjectId(), lead: leadId, office: office._id,
+          _id: new mongoose.Types.ObjectId(), lead: leadId, office: office?._id,
           assignedSalesperson: salesperson._id, event: "assigned",
           details: { sequence, mode: "automatic-round-robin" }, createdAt: now, updatedAt: now,
         }] : []),

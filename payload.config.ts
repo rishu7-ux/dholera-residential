@@ -28,7 +28,7 @@ import { Estate1ContactMessages, Estate1Enquiries } from "./collections/Estate1L
 import { Estate1Blogs } from "./collections/Estate1Blogs.ts";
 import { OmanaBlogs } from "./collections/OmanaBlogs.ts";
 import { AIKnowledge } from "./collections/AIKnowledge.ts";
-import { CentralLeads, CrmActivities, CrmOffices, CrmTeams } from "./collections/Crm.ts";
+import { CentralLeads, CrmActivities, CrmAssignmentSettings, CrmOffices, CrmTeams } from "./collections/Crm.ts";
 import { crmContentHidden, crmUserRead, isSuperAdmin, legacyLeadAdminAccess, prepareNewCrmUser, preserveCrmUserRole, superAdminField, superAdminOnly } from "./lib/crm/access";
 import { createPasswordSetupEmail } from "./lib/crm/password-setup-email";
 import { getConfiguredPayloadEmailAdapter } from "./lib/crm/smtp-email-adapter";
@@ -98,9 +98,22 @@ export const Users: CollectionConfig = {
   },
 
   hooks: {
-    beforeValidate: [({ data, operation, originalDoc }) => operation === "create"
-      ? prepareNewCrmUser(data)
-      : preserveCrmUserRole(data, originalDoc)],
+    beforeValidate: [async ({ data, operation, originalDoc, req }) => {
+      if(operation!=="create"){
+        const updated=preserveCrmUserRole(data,originalDoc);
+        const merged={...originalDoc,...updated};
+        if(merged.role==="salesperson"&&merged.salespersonType==="individual"&&(merged.office||merged.team))throw new Error("Individual salespeople cannot be assigned an office or team");
+        return updated;
+      }
+      const prepared=prepareNewCrmUser(data) as Record<string,unknown> & {role:string};
+      if(prepared.role!=="salesperson"||prepared.salespersonType!=="individual")return prepared;
+      if(!String(prepared.mobile||"").replace(/\D/g,"").match(/^\d{10,15}$/))throw new Error("An individual salesperson needs a valid mobile number");
+      const manager=String(prepared.reportingManager||"");
+      if(!/^[a-f\d]{24}$/i.test(manager))throw new Error("Select the reporting Super Admin");
+      const record=await req.payload.findByID({collection:"users",id:manager,depth:0,overrideAccess:true,req});
+      if(!isSuperAdmin(record)||record.active===false)throw new Error("Reporting manager must be an active Super Admin");
+      return prepared;
+    }],
   },
 
   fields: [
@@ -117,6 +130,11 @@ export const Users: CollectionConfig = {
       access: { update: superAdminField },
     },
     { name: "name", type: "text", required: false },
+    { name: "mobile", type: "text", required: false, access: { update: superAdminField } },
+    { name: "salespersonType", type: "select", required: false, saveToJWT: true, options: [
+      { label: "Office salesperson", value: "office" }, { label: "Individual salesperson", value: "individual" },
+    ], access: { update: superAdminField } },
+    { name: "reportingManager", type: "relationship", relationTo: "users", required: false, access: { update: superAdminField } },
     { name: "office", type: "relationship", relationTo: "crm-offices", saveToJWT: true, index: true, access: { update: superAdminField } },
     { name: "active", type: "checkbox", required: false, index: true, access: { update: superAdminField } },
     { name: "eligibleForAssignment", type: "checkbox", required: false, index: true, access: { update: superAdminField } },
@@ -791,6 +809,7 @@ export default buildConfig({
     BrokerCounters,
     CrmOffices,
     CrmTeams,
+    CrmAssignmentSettings,
     CentralLeads,
     CrmActivities,
     Enquiries,

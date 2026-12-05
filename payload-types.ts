@@ -75,6 +75,7 @@ export interface Config {
     'crm-broker-counters': CrmBrokerCounter;
     'crm-offices': CrmOffice;
     'crm-teams': CrmTeam;
+    'crm-assignment-settings': CrmAssignmentSetting;
     'central-leads': CentralLead;
     'crm-activities': CrmActivity;
     enquiries: Enquiry;
@@ -114,6 +115,7 @@ export interface Config {
     'crm-broker-counters': CrmBrokerCountersSelect<false> | CrmBrokerCountersSelect<true>;
     'crm-offices': CrmOfficesSelect<false> | CrmOfficesSelect<true>;
     'crm-teams': CrmTeamsSelect<false> | CrmTeamsSelect<true>;
+    'crm-assignment-settings': CrmAssignmentSettingsSelect<false> | CrmAssignmentSettingsSelect<true>;
     'central-leads': CentralLeadsSelect<false> | CentralLeadsSelect<true>;
     'crm-activities': CrmActivitiesSelect<false> | CrmActivitiesSelect<true>;
     enquiries: EnquiriesSelect<false> | EnquiriesSelect<true>;
@@ -186,6 +188,9 @@ export interface User {
   id: string;
   role?: ('super-admin' | 'team-leader' | 'salesperson') | null;
   name?: string | null;
+  mobile?: string | null;
+  salespersonType?: ('office' | 'individual') | null;
+  reportingManager?: (string | null) | User;
   office?: (string | null) | CrmOffice;
   active?: boolean | null;
   eligibleForAssignment?: boolean | null;
@@ -347,6 +352,17 @@ export interface CrmBrokerCounter {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "crm-assignment-settings".
+ */
+export interface CrmAssignmentSetting {
+  id: string;
+  key: string;
+  mode: 'automatic-equal' | 'manual';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "central-leads".
  */
 export interface CentralLead {
@@ -372,7 +388,7 @@ export interface CentralLead {
   consentRecordedAt?: string | null;
   consentDisclosureVersion?: string | null;
   idempotencyKey: string;
-  office: string | CrmOffice;
+  office?: (string | null) | CrmOffice;
   team?: (string | null) | CrmTeam;
   assignedSalesperson?: (string | null) | User;
   assignedAt?: string | null;
@@ -404,7 +420,7 @@ export interface CentralLead {
 export interface CrmActivity {
   id: string;
   lead: string | CentralLead;
-  office: string | CrmOffice;
+  office?: (string | null) | CrmOffice;
   team?: (string | null) | CrmTeam;
   assignedSalesperson?: (string | null) | User;
   actor?: (string | null) | User;
@@ -1009,6 +1025,10 @@ export interface PayloadLockedDocument {
         value: string | CrmTeam;
       } | null)
     | ({
+        relationTo: 'crm-assignment-settings';
+        value: string | CrmAssignmentSetting;
+      } | null)
+    | ({
         relationTo: 'central-leads';
         value: string | CentralLead;
       } | null)
@@ -1153,6 +1173,9 @@ export interface PayloadMigration {
 export interface UsersSelect<T extends boolean = true> {
   role?: T;
   name?: T;
+  mobile?: T;
+  salespersonType?: T;
+  reportingManager?: T;
   office?: T;
   active?: T;
   eligibleForAssignment?: T;
@@ -1284,6 +1307,16 @@ export interface CrmTeamsSelect<T extends boolean = true> {
   teamLeader?: T;
   salespeople?: T;
   active?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "crm-assignment-settings_select".
+ */
+export interface CrmAssignmentSettingsSelect<T extends boolean = true> {
+  key?: T;
+  mode?: T;
   updatedAt?: T;
   createdAt?: T;
 }

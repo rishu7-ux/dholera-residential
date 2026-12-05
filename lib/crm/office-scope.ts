@@ -1,12 +1,12 @@
 import { isSuperAdmin, relationshipId } from "./access";
 
-export type CrmOfficeCode = "noida" | "ahmedabad";
+export type CrmOfficeCode = string;
 type User = { role?: string | null; office?: string | number | { id?: string | number } | null } | null | undefined;
 type Office = { id: string | number; code?: string | null; name?: string | null; active?: boolean | null };
 
 export function requestedCrmOffice(raw: string | null): CrmOfficeCode | null {
   if (raw === null) return null;
-  if (raw === "noida" || raw === "ahmedabad") return raw;
+  if (/^[a-z0-9][a-z0-9-]{0,63}$/.test(raw || "")) return raw;
   throw new Error("Unknown CRM office");
 }
 
@@ -22,7 +22,7 @@ export function selectCrmOffice<T extends Office>(user: User, offices: readonly 
   const assignedId = relationshipId(user.office);
   const matches = offices.filter((office) => {
     const code = office.code?.trim().toLowerCase();
-    return office.active === true && (code === "noida" || code === "ahmedabad") &&
+    return office.active === true && Boolean(code) &&
       (isSuperAdmin(user) || assignedId === String(office.id)) &&
       (requested === null ? (isSuperAdmin(user) ? code === "noida" : true) : code === requested);
   });

@@ -79,10 +79,27 @@ export function LeadHistoryDrawer({ leadId, onClose }: { leadId: string; onClose
   </div>;
 }
 
-export function RecentLeadUpdates({ officeCode, role, onViewHistory }: {
-  officeCode: "noida" | "ahmedabad"; role: "super-admin" | "team-leader"; onViewHistory: (leadId: string) => void;
+export function RecentLeadUpdates({ officeCode, role, personId, onViewHistory }: {
+  officeCode: string; role: "super-admin" | "team-leader" | "salesperson"; personId?: string; onViewHistory: (leadId: string) => void;
 }) {
   const [selectedOffice, setSelectedOffice] = useState(officeCode);
+  const [officeOptions,setOfficeOptions]=useState<{code:string;name:string}[]>([]);
+  useEffect(()=>{
+    if(role!=="super-admin" || officeCode === "individual")return;
+    const controller=new AbortController();
+    void (async()=>{
+      const rows:{code:string;name:string}[]=[];
+      for(let page=1;;page++){
+        const response=await fetch(`/api/crm-offices?where[active][equals]=true&limit=100&page=${page}&depth=0`,{credentials:"same-origin",cache:"no-store",signal:controller.signal});
+        if(!response.ok)throw new Error("Offices unavailable");
+        const result=await response.json() as {docs:{code:string;name:string}[];hasNextPage:boolean};
+        rows.push(...result.docs.map(office=>({code:office.code,name:office.name})));
+        if(!result.hasNextPage)break;
+      }
+      if(!controller.signal.aborted)setOfficeOptions(rows);
+    })().catch(()=>{});
+    return ()=>controller.abort();
+  },[role, officeCode]);
   const optionsCache = useRef<Record<string, { staff: { id: string; name: string }[]; teams: { id: string; name: string }[] }>>({});
   const [date, setDate] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
   const [actor, setActor] = useState("");
@@ -99,6 +116,7 @@ export function RecentLeadUpdates({ officeCode, role, onViewHistory }: {
     const controller = new AbortController();
     const params = new URLSearchParams({ mode: "recent", office: selectedOffice, date, actor, type, team,
       page: String(page), options: optionsCache.current[selectedOffice] ? "0" : "1" });
+    if (officeCode === "individual" && personId) params.set("person", personId);
     void fetch(`/api/crm/activity-history?${params}`, { credentials: "same-origin", cache: "no-store", signal: controller.signal })
       .then(async (response) => { if (!response.ok) throw new Error("Recent lead updates could not load."); return response.json() as Promise<RecentPage>; })
       .then((result) => {
@@ -111,7 +129,7 @@ export function RecentLeadUpdates({ officeCode, role, onViewHistory }: {
       })
       .catch(() => { if (!controller.signal.aborted) setError("Recent lead updates could not load."); });
     return () => controller.abort();
-  }, [selectedOffice, date, actor, type, team, page]);
+  }, [selectedOffice, date, actor, type, team, page, officeCode, personId]);
   return <section className="crm-activity-section" aria-labelledby="crm-activity-heading">
     <div className="crm-section-title"><div><span className="crm-section-title__eyebrow">TEAM ACTIVITY</span><h2 id="crm-activity-heading">Recent Lead Updates</h2></div><span>Actual recorded updates · {date}</span></div>
     <div className="crm-recent-metrics">{[
@@ -119,14 +137,14 @@ export function RecentLeadUpdates({ officeCode, role, onViewHistory }: {
       [`Status Changes ${dayLabel}`, data?.summary.statusChanges], [`Notes Updates ${dayLabel}`, data?.summary.notesUpdates],
     ].map(([label, value]) => <div className="crm-recent-metric" key={String(label)}><span>{label}</span><strong>{value ?? "—"}</strong></div>)}</div>
     <div className="crm-recent-filters"><label>Date <input type="date" value={date} onChange={(event) => { setDate(event.target.value); setPage(1); setData(null); }} /></label>
-      {role === "super-admin" && <label>Office <select value={selectedOffice} onChange={(event) => { const next = event.target.value as typeof officeCode;
+      {role === "super-admin" && officeCode !== "individual" && <label>Office <select value={selectedOffice} onChange={(event) => { const next = event.target.value as typeof officeCode;
         setSelectedOffice(next); setTeam(""); setActor(""); setPage(1); setData(null);
         setStaff(optionsCache.current[next]?.staff || []); setTeams(optionsCache.current[next]?.teams || []);
-      }}><option value="noida">Noida</option><option value="ahmedabad">Ahmedabad</option></select></label>}
+      }}>{officeOptions.map(office=><option key={office.code} value={office.code}>{office.name}</option>)}</select></label>}
       <label>Salesperson <select value={actor} onChange={(event) => { setActor(event.target.value); setPage(1); setData(null); }}><option value="">All salespeople</option>{staff.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
       <label>Activity <select value={type} onChange={(event) => { setType(event.target.value); setPage(1); setData(null); }}><option value="all">All activity</option><option value="status">Status</option><option value="notes">Notes</option><option value="follow-up">Follow-up</option><option value="assignment">Assignment</option><option value="customer">Customer details</option></select></label>
-      {role === "super-admin" && <label>Team <select value={team} onChange={(event) => { setTeam(event.target.value); setPage(1); setData(null); }}><option value="">All teams</option>{teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-      {role !== "super-admin" && <span className="crm-recent-office">{officeCode === "noida" ? "Noida" : "Ahmedabad"} office</span>}
+      {role === "super-admin" && officeCode !== "individual" && <label>Team <select value={team} onChange={(event) => { setTeam(event.target.value); setPage(1); setData(null); }}><option value="">All teams</option>{teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+      {role !== "super-admin" && <span className="crm-recent-office">{officeCode === "individual" ? "Personal CRM" : `${officeCode} office`}</span>}
     </div>
     {error && <p role="alert">{error}</p>}
     <div className="crm-table-card"><div className="crm-table-scroll"><table className="crm-table"><thead><tr><th>Salesperson</th><th>Customer</th><th>Project</th><th>Activity type</th><th>Previous value</th><th>Updated value</th><th>Updated at</th><th>History</th></tr></thead>

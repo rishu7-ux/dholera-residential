@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import mongoose from "mongoose";
+
+const target = new URL(process.env.MONGODB_URI || "");
+assert.equal(target.hostname, "cluster0.zshxfui.mongodb.net");
+assert.equal(target.pathname.slice(1), "omana-phase5-crm-stage-20261017a");
+assert.equal(process.env.NOIDA_LOCAL_STAGING_MODE, "1");
+await mongoose.connect(target.toString(), { serverSelectionTimeoutMS: 15_000 });
+const db = mongoose.connection.db;
+assert.ok(db);
+assert.equal(db.databaseName, "omana-phase5-crm-stage-20261017a");
+const { getPayload } = await import("payload");
+const { default: config } = await import("../../payload.config");
+const payload = await getPayload({ config });
+
+const marker = `crm-access-${randomUUID()}`;
+const password = randomBytes(36).toString("base64url");
+const userIds: string[] = [];
+const leadIds: mongoose.Types.ObjectId[] = [];
+let officeId = "";
+let teamId = "";
+try {
+  const admin = await payload.create({ collection: "users", overrideAccess: true,
+    data: { email: `${marker}-admin@example.invalid`, password, name: `${marker} admin`, role: "super-admin", active: true, eligibleForAssignment: false } });
+  userIds.push(String(admin.id));
+  const adminLogin = await payload.login({ collection: "users", data: { email: admin.email, password } });
+  assert.equal(adminLogin.user?.role, "super-admin");
+  const office = await payload.create({ collection: "crm-offices", overrideAccess: false, user: adminLogin.user,
+    data: { name: marker, code: `office-${randomUUID().slice(0, 12)}`, active: true } });
+  officeId = String(office.id);
+  const leader = await payload.create({ collection: "users", overrideAccess: false, user: adminLogin.user,
+    data: { email: `${marker}-leader@example.invalid`, password, name: `${marker} leader`, role: "team-leader", office: officeId, active: true, eligibleForAssignment: false } });
+  userIds.push(String(leader.id));
+  const officePerson = await payload.create({ collection: "users", overrideAccess: false, user: adminLogin.user,
+    data: { email: `${marker}-office@example.invalid`, password, name: `${marker} office person`, role: "salesperson", salespersonType: "office", office: officeId, active: true, eligibleForAssignment: false } });
+  userIds.push(String(officePerson.id));
+  const team = await payload.create({ collection: "crm-teams", overrideAccess: false, user: adminLogin.user,
+    data: { name: marker, office: officeId, teamLeader: leader.id, salespeople: [String(officePerson.id)], active: true } });
+  teamId = String(team.id);
+  await payload.update({ collection: "users", id: String(leader.id), data: { team: teamId }, user: adminLogin.user, overrideAccess: false });
+  await payload.update({ collection: "users", id: String(officePerson.id), data: { team: teamId }, user: adminLogin.user, overrideAccess: false });
+  const individuals = [];
+  for (let index = 0; index < 2; index++) {
+    const person = await payload.create({ collection: "users", overrideAccess: false, user: adminLogin.user,
+      data: { email: `${marker}-individual-${index}@example.invalid`, password, name: `${marker} individual ${index}`,
+        mobile: `90000000${String(index).padStart(2, "0")}`, salespersonType: "individual", reportingManager: admin.id,
+        role: "salesperson", active: true, eligibleForAssignment: true } });
+    userIds.push(String(person.id));
+    individuals.push(person);
+  }
+  const [leaderLogin, officeLogin, individualLogin] = await Promise.all([
+    payload.login({ collection: "users", data: { email: leader.email, password } }),
+    payload.login({ collection: "users", data: { email: officePerson.email, password } }),
+    payload.login({ collection: "users", data: { email: individuals[0].email, password } }),
+  ]);
+  assert.equal(leaderLogin.user?.role, "team-leader");
+  assert.equal(officeLogin.user?.role, "salesperson");
+  assert.equal((individualLogin.user as typeof individualLogin.user & { salespersonType?: string })?.salespersonType, "individual");
+  const officeLead = new mongoose.Types.ObjectId();
+  const individualLead = new mongoose.Types.ObjectId();
+  leadIds.push(officeLead, individualLead);
+  await db.collection("central-leads").insertMany([
+    { _id: officeLead, name: marker, phone: "9999999999", website: "omana-projects", leadType: "manual", source: marker,
+      consent: true, idempotencyKey: randomUUID(), office: new mongoose.Types.ObjectId(officeId), team: new mongoose.Types.ObjectId(teamId),
+      assignedSalesperson: new mongoose.Types.ObjectId(String(officePerson.id)), status: "new", createdAt: new Date(), updatedAt: new Date() },
+    { _id: individualLead, name: marker, phone: "9999999998", website: "omana-projects", leadType: "manual", source: marker,
+      consent: true, idempotencyKey: randomUUID(), assignedSalesperson: new mongoose.Types.ObjectId(String(individuals[0].id)),
+      status: "new", createdAt: new Date(), updatedAt: new Date() },
+  ]);
+  const scoped = async (user: NonNullable<typeof adminLogin.user>) => payload.find({ collection: "central-leads", user,
+    overrideAccess: false, where: { source: { equals: marker } }, depth: 0, limit: 10 });
+  assert.equal((await scoped(adminLogin.user!)).totalDocs, 2);
+  assert.deepEqual((await scoped(leaderLogin.user!)).docs.map(item => String(item.id)), [String(officeLead)]);
+  assert.deepEqual((await scoped(officeLogin.user!)).docs.map(item => String(item.id)), [String(officeLead)]);
+  assert.deepEqual((await scoped(individualLogin.user!)).docs.map(item => String(item.id)), [String(individualLead)]);
+  const otherIndividual = await payload.login({ collection: "users", data: { email: individuals[1].email, password } });
+  assert.equal((await scoped(otherIndividual.user!)).totalDocs, 0);
+  await assert.rejects(payload.find({ collection: "crm-offices", user: individualLogin.user!, overrideAccess: false,
+    where: { id: { equals: officeId } }, limit: 1 }), { status: 403 });
+  console.log(JSON.stringify({ result: "PASS", authenticatedRoles: 4, syntheticOffice: true,
+    individualDashboards: 2, leadIsolation: true, crossOfficeDenied: true }));
+} finally {
+  if (leadIds.length) await db.collection("central-leads").deleteMany({ _id: { $in: leadIds } });
+  if (teamId) await db.collection("crm-teams").deleteOne({ _id: new mongoose.Types.ObjectId(teamId) });
+  if (officeId) await db.collection("crm-offices").deleteOne({ _id: new mongoose.Types.ObjectId(officeId) });
+  if (userIds.length) await db.collection("users").deleteMany({ _id: { $in: userIds.map(id => new mongoose.Types.ObjectId(id)) } });
+  assert.equal(await db.collection("central-leads").countDocuments({ _id: { $in: leadIds } }), 0);
+  await payload.destroy();
+  await mongoose.disconnect();
+}
