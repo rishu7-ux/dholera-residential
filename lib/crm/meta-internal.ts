@@ -1,0 +1,13 @@
+import mongoose from 'mongoose';
+import connectDB from '../mongodb';
+import {ingestCentralLead} from './ingest';
+import {metaKey,validateInternalMetaLead,type InternalMetaLead} from './meta-lead-input';
+/** Internal TEST workflow. No public write route, webhook, Graph API or account credentials. */
+export async function ingestInternalMetaLead(input:InternalMetaLead){
+ if(process.env.VERCEL_ENV==='production'||process.env.META_INTERNAL_TEST_INGEST!=='1')throw Error('Meta ingestion unavailable');
+ validateInternalMetaLead(input);await connectDB();const db=mongoose.connection.db;if(!db)throw Error('CRM database unavailable');
+ const phone=input.phone.replace(/\D/g,'');const email=input.email?.trim().toLowerCase();
+ const duplicate=await db.collection('central-leads').findOne({$or:[{idempotencyKey:metaKey(input.externalLeadId)},{phone:{$in:[phone,input.phone]}},...(email?[{email}]:[])]},{projection:{_id:1}});
+ if(duplicate)return{id:String(duplicate._id),duplicate:true,assigned:false};
+ return ingestCentralLead({name:input.name.trim(),phone,email,website:'omana-projects',leadType:'meta-ads',source:'Meta Ads',project:input.project,consent:true,metaContactDedupe:true,idempotencyKey:metaKey(input.externalLeadId),attribution:{provider:'meta',externalLeadId:input.externalLeadId,campaignId:input.campaignId,campaignName:input.campaignName,adSetName:input.adSetName,adName:input.adName}});
+}

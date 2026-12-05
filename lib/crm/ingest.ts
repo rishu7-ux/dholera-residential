@@ -9,7 +9,7 @@ export type CentralLeadInput = {
   email?: string;
   phone: string;
   website: "omana-projects" | "dholera-residential" | "dholera-estate-1" | "dholera-estate-2" | "dholeraestates" | "dholeraindustrial";
-  leadType: "enquiry" | "contact" | "google-ads" | "chatbot";
+  leadType: "enquiry" | "contact" | "google-ads" | "chatbot" | "meta-ads";
   source: string;
   project?: string;
   message?: string;
@@ -17,6 +17,7 @@ export type CentralLeadInput = {
   page?: string;
   consent: boolean;
   idempotencyKey?: string;
+  metaContactDedupe?: boolean;
   attribution?: Record<string, unknown>;
   legacyCollection?: string;
   legacyId?: string | number;
@@ -157,6 +158,19 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
       }
 
       const now = new Date();
+      if (input.metaContactDedupe) {
+        // Serialize Meta contact checks even when the assignment pool is empty.
+        // The guard and any duplicate decision share this transaction; website rotation is untouched.
+        await db.collection("crm-assignment-counters").findOneAndUpdate(
+          { key: "crm-meta-contact-dedupe-v1", office: null },
+          { $inc: { sequence: 1 }, $setOnInsert: { createdAt: now } },
+          { upsert: true, returnDocument: "after", session },
+        );
+        const contact = await db.collection("central-leads").findOne({ $or: [
+          { phone: input.phone }, ...(input.email ? [{ email: input.email.toLowerCase() }] : []),
+        ] }, { session, projection: { _id: 1, assignedSalesperson: 1 } });
+        if (contact) { result = { id: String(contact._id), duplicate: true, assigned: Boolean(contact.assignedSalesperson) }; return; }
+      }
       const legacyId = legacy ? new mongoose.Types.ObjectId() : undefined;
       if (legacy && legacyId) {
         testHooks.beforeLegacyInsert?.();
@@ -206,7 +220,7 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
       testHooks.beforeLeadInsert?.();
       await db.collection("central-leads").insertOne({
         _id: leadId,
-        ...input,
+        ...Object.fromEntries(Object.entries(input).filter(([key]) => key !== "metaContactDedupe")),
         legacyCollection: legacy?.collection ?? input.legacyCollection,
         legacyId: legacyId ? String(legacyId) : input.legacyId,
         idempotencyKey,

@@ -1,6 +1,7 @@
 "use client";
 
 import BrokerManagement from "../brokers/BrokerManagement";
+import MetaAdsWorkspace,{metaViews} from "./MetaAdsWorkspace";
 
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -275,6 +276,7 @@ export default function CrmDashboardClient({
   const [staffUserId, setStaffUserId] = useState("");
   const [manualSetupURL, setManualSetupURL] = useState("");
   const [brokerView, setBrokerView] = useState<string | null>(null);
+  const [metaView,setMetaView]=useState<"overview"|"leads"|"campaigns"|"people"|"settings"|null>(null);
   const [brokerTarget, setBrokerTarget] = useState<HTMLElement | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -506,7 +508,7 @@ export default function CrmDashboardClient({
         <button
           className="crm-backdrop"
           aria-label="Close navigation"
-          onClick={() => { setDrawer(false); setBrokerView(null); }}
+          onClick={() => { setDrawer(false); setBrokerView(null);setMetaView(null); }}
         />
       )}
       <aside
@@ -529,7 +531,7 @@ export default function CrmDashboardClient({
             className="crm-icon-button crm-sidebar__close"
             type="button"
             aria-label="Close navigation"
-            onClick={() => { setDrawer(false); setBrokerView(null); }}
+            onClick={() => { setDrawer(false); setBrokerView(null);setMetaView(null); }}
           >
             <LuX />
           </button>
@@ -545,9 +547,9 @@ export default function CrmDashboardClient({
                   : item.href.startsWith("/admin/collections/central-leads")
                     ? officeCode==="individual"?`${item.href}${item.href.includes("?") ? "&" : "?"}where%5BassignedSalesperson%5D%5Bequals%5D=${encodeURIComponent(userId)}`:`${item.href}${item.href.includes("?") ? "&" : "?"}where%5Boffice%5D%5Bequals%5D=${encodeURIComponent(officeId)}`
                     : item.href}
-                className={`crm-nav__link${item.label === "Dashboard" && brokerView === null ? " crm-nav__link--active" : ""}`}
+                className={`crm-nav__link${item.label === "Dashboard" && brokerView === null && metaView===null ? " crm-nav__link--active" : ""}`}
                 title={collapsed ? item.label : undefined}
-                onClick={() => { setDrawer(false); setBrokerView(null); }}
+                onClick={() => { setDrawer(false); setBrokerView(null);setMetaView(null); }}
               >
                 <item.icon aria-hidden="true" />
                 <span>{item.label}</span>
@@ -564,7 +566,8 @@ export default function CrmDashboardClient({
               )}
               </Fragment>
             ))}
-          {brokerManagementEnabled && <BrokerManagement role={role} currentOffice={officeId} officeName={officeName} target={brokerTarget} activeView={brokerView} onNavigate={(view) => { setBrokerView(view); setDrawer(false); }} />}
+          <div className="meta-nav-items"><div className="crm-sidebar__caption">META ADS MANAGEMENT</div>{metaViews.map(([key,label,Icon])=><button key={key} type="button" title={collapsed?label:undefined} className={`crm-nav__link${metaView===key?" crm-nav__link--active":""}`} onClick={()=>{setMetaView(key);setBrokerView(null);setDrawer(false)}}><Icon aria-hidden="true"/><span>{label}</span></button>)}</div>
+          {brokerManagementEnabled && <BrokerManagement role={role} currentOffice={officeId} officeName={officeName} target={brokerTarget} activeView={brokerView} onNavigate={(view) => { setBrokerView(view);setMetaView(null); setDrawer(false); }} />}
         </nav>
         <div className="crm-sidebar__bottom">
           <div className="crm-sidebar__scope">
@@ -599,7 +602,7 @@ export default function CrmDashboardClient({
             </button>
             <div className="crm-topbar__breadcrumb">
               Workspace <LuChevronRight aria-hidden="true" />{" "}
-              <strong>{brokerView === null ? "Dashboard" : "Broker Management"}</strong>
+              <strong>{metaView!==null?"Meta Ads Management":brokerView === null ? "Dashboard" : "Broker Management"}</strong>
             </div>
           </div>
           <div className="crm-topbar__actions">
@@ -626,8 +629,9 @@ export default function CrmDashboardClient({
           </div>
         </header>
         {logoutError && <p className="crm-logout-error" role="alert">{logoutError}</p>}
-        <main ref={setBrokerTarget} className="crm-content broker-workspace" id="crm-broker-workspace" hidden={brokerView === null} />
-        <main className="crm-content" id="crm-overview" hidden={brokerView !== null}>
+        {metaView!==null&&<main className="crm-content"><MetaAdsWorkspace view={metaView} officeId={officeId} officeCode={officeCode} userId={userId} role={role} onNavigate={setMetaView}/></main>}
+        <main ref={setBrokerTarget} className="crm-content broker-workspace" id="crm-broker-workspace" hidden={brokerView === null || metaView!==null} />
+        <main className="crm-content" id="crm-overview" hidden={brokerView !== null || metaView!==null}>
           <div className="crm-page-heading">
             <div>
               <div className="crm-eyebrow">

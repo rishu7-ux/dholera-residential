@@ -145,6 +145,7 @@ export const CentralLeads: CollectionConfig = {
       { label: "Google Ads", value: "google-ads" },
       { label: "ASK OMANA", value: "chatbot" },
       { label: "Manual", value: "manual" },
+      { label: "Meta Ads", value: "meta-ads" },
     ] },
     { name: "broker", type: "relationship", relationTo: "crm-brokers", index: true, admin: { readOnly: true }, access: { create: () => false, update: () => false } },
     { name: "brokerInvitedBy", type: "relationship", relationTo: "users", admin: { readOnly: true }, access: { create: () => false, update: () => false } },
