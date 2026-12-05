@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/deployment-enforcement-20261205
+      - feat/deployment-enforcement-verified-20261205
 permissions:
   contents: read
 jobs:

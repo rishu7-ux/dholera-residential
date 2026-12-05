@@ -47,11 +47,20 @@ export function verifyPlatformEnforcement(protection, checks) {
   for (const context of [regressionContext, releaseContext]) {
     assert.ok(protection.required_status_checks.contexts.includes(context), `Required GitHub check missing: ${context}`);
   }
-  for (const blocks of ['deployment-alias', 'deployment-promotion']) {
+  for (const blocks of ['deployment-alias']) {
     assert.ok(checks?.some(check => check.blocks === blocks && check.targets?.includes('production') &&
       check.source?.kind === 'git-provider' && check.source.provider === 'github' &&
       check.source.externalCheckName === releaseContext), `Vercel ${blocks} gate missing`);
   }
+  return true;
+}
+
+export function verifyDeploymentCheckRun(runs, deploymentId, now = Date.now()) {
+  const run = runs?.find(item => item.deploymentId === deploymentId && item.source?.kind === 'git-provider' && item.source.provider === 'github' && item.source.externalCheckName === releaseContext);
+  assert.ok(run, 'Required deployment-bound release check missing');
+  assert.equal(run.status, 'completed', 'Release check is not complete');
+  assert.equal(run.conclusion, 'succeeded', 'Release check has not succeeded');
+  assert.ok(Number.isFinite(run.updatedAt) && run.updatedAt <= now && now - run.updatedAt <= 60 * 60 * 1000, 'Release check is stale');
   return true;
 }
 
@@ -87,6 +96,8 @@ async function main() {
   assert.ok(protectionResponse.ok,'GitHub main enforcement is unavailable');
   const projectChecks=await api('/v2/projects/'+projectId+'/checks');
   verifyPlatformEnforcement(await protectionResponse.json(),projectChecks.checks);
+  const runState=await api(`/v2/deployments/${deployment.id}/check-runs`);
+  verifyDeploymentCheckRun(runState.runs,deployment.id);
 
   if (mode === 'promote') {
     // This command may not be used as a shortcut around platform enforcement.

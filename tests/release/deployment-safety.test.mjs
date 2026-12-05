@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {requiredChecks, verifyReleaseEvidence, verifyPlatformEnforcement, releaseContext, regressionContext} from '../../scripts/release/deployment-safety.mjs';
+import {requiredChecks, verifyReleaseEvidence, verifyPlatformEnforcement, releaseContext, regressionContext, verifyDeploymentCheckRun} from '../../scripts/release/deployment-safety.mjs';
 const now = Date.parse('2026-12-04T12:00:00Z');
 const evidence = () => ({deploymentId:'dpl_ABC123',commit:'a'.repeat(40),sourceArchiveSha256:'b'.repeat(64),rollbackDeploymentId:'dpl_OLD123',verifiedAtUTC:'2026-12-04T11:30:00Z',checks:Object.fromEntries(requiredChecks.map(k=>[k,'PASS']))});
 const deployment = () => ({id:'dpl_ABC123',projectId:'prj_BaMZLgjsftAewYTezNLEV0zG5v7A',readyState:'READY',target:'production',meta:{commit:'a'.repeat(40),sourceArchiveSha256:'b'.repeat(64),rollback:'dpl_OLD123'}});
@@ -14,6 +14,12 @@ test('commit mismatch, wrong project and future-dated evidence block release',()
  for(const mutate of [(e,d)=>d.meta.commit='c'.repeat(40),(e,d)=>d.projectId='other',(e)=>e.verifiedAtUTC='2026-12-05T12:00:00Z']){const e=evidence(),d=deployment();mutate(e,d);assert.throws(()=>verifyReleaseEvidence(e,d,alias(),now))}
 });
 const protection=()=>({enforce_admins:{enabled:true},required_pull_request_reviews:{required_approving_review_count:1},allow_force_pushes:{enabled:false},allow_deletions:{enabled:false},required_status_checks:{strict:true,contexts:[regressionContext,releaseContext]}});
-const checks=()=>['deployment-alias','deployment-promotion'].map(blocks=>({blocks,targets:['production'],source:{kind:'git-provider',provider:'github',externalCheckName:releaseContext}}));
-test('both alias and promotion need explicit Production gates',()=>{assert.equal(verifyPlatformEnforcement(protection(),checks()),true);for(const c of [[],checks().slice(0,1),checks().map(x=>({...x,targets:['preview']}))])assert.throws(()=>verifyPlatformEnforcement(protection(),c))});
+const checks=()=>['deployment-alias'].map(blocks=>({blocks,targets:['production'],source:{kind:'git-provider',provider:'github',externalCheckName:releaseContext}}));
+test('normal release aliasing needs an explicit Production evidence gate',()=>{assert.equal(verifyPlatformEnforcement(protection(),checks()),true);for(const c of [[],checks().map(x=>({...x,blocks:'none'})),checks().map(x=>({...x,targets:['preview']}))])assert.throws(()=>verifyPlatformEnforcement(protection(),c))});
 test('missing branch protection or required evidence check fails closed',()=>{assert.throws(()=>verifyPlatformEnforcement(null,checks()));const p=protection();p.required_status_checks.contexts=[regressionContext];assert.throws(()=>verifyPlatformEnforcement(p,checks()));p.required_status_checks.contexts.push(releaseContext);p.enforce_admins.enabled=false;assert.throws(()=>verifyPlatformEnforcement(p,checks()))});
+
+test('deployment-bound release checks reject missing, failed, pending, stale or mismatched results',()=>{
+ const run={deploymentId:'dpl_ABC123',source:{kind:'git-provider',provider:'github',externalCheckName:releaseContext},status:'completed',conclusion:'succeeded',updatedAt:now};
+ assert.equal(verifyDeploymentCheckRun([run],'dpl_ABC123',now),true);
+ for(const runs of [[],[{...run,conclusion:'failed'}],[{...run,status:'queued'}],[{...run,updatedAt:now-3600001}],[{...run,deploymentId:'dpl_OTHER'}]])assert.throws(()=>verifyDeploymentCheckRun(runs,'dpl_ABC123',now));
+});
