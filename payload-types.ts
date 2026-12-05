@@ -252,8 +252,8 @@ export interface CrmBroker {
   agencyName: string;
   email: string;
   phone: string;
-  office: string | CrmOffice;
-  team: string | CrmTeam;
+  office?: (string | null) | CrmOffice;
+  team?: (string | null) | CrmTeam;
   assignedSalesperson: string | User;
   status: 'invited' | 'in-progress' | 'registered' | 'submitted' | 'pending-verification' | 'approved' | 'correction-required' | 'rejected';
   brokerId?: string | null;
@@ -275,8 +275,8 @@ export interface CrmBrokerActivity {
   actor?: (string | null) | User;
   actorRole?: string | null;
   type: string;
-  office: string | CrmOffice;
-  team: string | CrmTeam;
+  office?: (string | null) | CrmOffice;
+  team?: (string | null) | CrmTeam;
   details?:
     | {
         [k: string]: unknown;

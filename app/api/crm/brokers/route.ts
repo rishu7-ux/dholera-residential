@@ -1,5 +1,5 @@
+import {brokerLeadScope} from '../../../../lib/brokers/scope';
 import {approvedRegisteredBrokerDeletionPolicy,registeredBrokerDeletionPermitted} from '../../../../lib/brokers/deletion';
-import { relationshipId } from '../../../../lib/crm/access';
 import { createInvitation, resendInvitation } from '../../../../lib/brokers/invitations';
 import { inviteSchema, documentReleaseGates } from '../../../../lib/brokers/policy';
 import { brokerContext, brokerAssignment, sameOrigin, privateHeaders as headers } from '../../../../lib/brokers/runtime';
@@ -14,15 +14,15 @@ export async function GET(request: Request) {
     const url=new URL(request.url), page=Math.max(1,Math.min(10000,Number(url.searchParams.get('page'))||1));
     const selected:Record<string,unknown>={};
     for(const [param,field] of [['office','office'],['team','team'],['salesperson','assignedSalesperson']]){
-      const value=url.searchParams.get(param);if(value){if(!/^[a-f\d]{24}$/i.test(value))return Response.json({error:'Invalid filter'},{status:400,headers});selected[field]=state.objectId(value);}
+      const value=url.searchParams.get(param);if(value){if(param==='office'&&value==='individual'){selected.office=null;selected.team=null;continue;}if(!/^[a-f\d]{24}$/i.test(value))return Response.json({error:'Invalid filter'},{status:400,headers});selected[field]=state.objectId(value);}
     }
     const authorizedFilter={$and:[state.filter,selected]};
     if(url.searchParams.get('mode')==='registered-options') {
       const office=url.searchParams.get('office')||'',q=(url.searchParams.get('q')||'').trim().slice(0,80);
-      if(!/^[a-f\d]{24}$/i.test(office))return Response.json({docs:[]},{headers});
+      if(office!=='individual'&&!/^[a-f\d]{24}$/i.test(office))return Response.json({docs:[]},{headers});
       const search=q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
       const docs=await state.db.collection('crm-brokers').aggregate([
-        {$match:{$and:[authorizedFilter,{status:'registered',office:state.objectId(office)},...(q?[{$or:[{name:{$regex:search,$options:'i'}},{brokerId:{$regex:search,$options:'i'}},{agencyName:{$regex:search,$options:'i'}}]}]:[])]}},
+        {$match:{$and:[authorizedFilter,{status:'registered',office:office==='individual'?null:state.objectId(office),...(office==='individual'?{team:null}:{})},...(q?[{$or:[{name:{$regex:search,$options:'i'}},{brokerId:{$regex:search,$options:'i'}},{agencyName:{$regex:search,$options:'i'}}]}]:[])]}},
         {$sort:{name:1,_id:1}},{$limit:100},
         {$project:{name:1,brokerId:1,agencyName:1,invitedBy:1,assignedSalesperson:1}}
       ]).toArray();const names=await originalBrokerInviterNames(state.db,docs,state.objectId);return Response.json({docs:docs.map(b=>({_id:b._id,name:b.name,brokerId:b.brokerId,agencyName:b.agencyName,invitedByName:names.get(String(b._id))||'Unknown'}))},{headers});
@@ -30,8 +30,8 @@ export async function GET(request: Request) {
     if(url.searchParams.get('mode')==='leads'){
       const priority=url.searchParams.get('priority'),brokerId=url.searchParams.get('broker');
       if(brokerId&&!/^[a-f\d]{24}$/i.test(brokerId))return Response.json({error:'Invalid broker filter'},{status:400,headers});
-      const ownLead=state.actor.role==='salesperson'?{assignedSalesperson:state.objectId(String(state.actor.id)),office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:state.actor.role==='team-leader'?{office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:{};
-      const pipeline=[{$match:{broker:brokerId?state.objectId(brokerId):{$exists:true},...ownLead,...(priority?{priority}:{})}},{$lookup:{from:'crm-brokers',localField:'broker',foreignField:'_id',as:'brokerRecord',pipeline:[{$match:authorizedFilter}]}},{$match:{'brokerRecord.0':{$exists:true}}},{$match:{$expr:{$and:[{$eq:['$office',{$arrayElemAt:['$brokerRecord.office',0]}]},{$eq:['$team',{$arrayElemAt:['$brokerRecord.team',0]}]}]}}}];
+      const ownLead=brokerLeadScope(state.actor,state.objectId);
+      const pipeline=[{$match:{broker:brokerId?state.objectId(brokerId):{$exists:true},...ownLead,...(priority?{priority}:{})}},{$lookup:{from:'crm-brokers',localField:'broker',foreignField:'_id',as:'brokerRecord',pipeline:[{$match:authorizedFilter}]}},{$match:{'brokerRecord.0':{$exists:true}}},{$match:{$expr:{$and:[{$eq:[{$ifNull:['$office',null]},{$ifNull:[{$arrayElemAt:['$brokerRecord.office',0]},null]}]},{$eq:[{$ifNull:['$team',null]},{$ifNull:[{$arrayElemAt:['$brokerRecord.team',0]},null]}]}]}}}];
       const [leads,count]=await Promise.all([state.db.collection('central-leads').aggregate([...pipeline,{$sort:{createdAt:-1}},{$skip:(page-1)*20},{$limit:20},{$lookup:{from:'users',localField:'assignedSalesperson',foreignField:'_id',as:'assignee'}},{$project:{name:1,phone:1,project:1,status:1,priority:1,createdAt:1,updatedAt:1,brokerName:{$arrayElemAt:['$brokerRecord.name',0]},assignedSalespersonName:{$arrayElemAt:['$assignee.name',0]}}}]).toArray(),state.db.collection('central-leads').aggregate([...pipeline,{$count:'total'}]).toArray()]);
       const [counts,expired,leadCounts]=await Promise.all([
         state.db.collection('crm-brokers').aggregate([{$match:authorizedFilter},{$group:{_id:'$status',count:{$sum:1}}}]).toArray(),
@@ -50,11 +50,11 @@ export async function GET(request: Request) {
     const expired=await state.db.collection('crm-brokers').countDocuments({...authorizedFilter,status:'invited',invitationExpiresAt:{$lte:new Date()}});
     const leadCounts=await state.db.collection('central-leads').aggregate([
       {$match:{broker:{$exists:true}}},{$lookup:{from:'crm-brokers',localField:'broker',foreignField:'_id',as:'brokerRecord',pipeline:[{$match:authorizedFilter}]}},
-      {$match:{'brokerRecord.0':{$exists:true},...(state.actor.role==='salesperson'?{assignedSalesperson:state.objectId(String(state.actor.id)),office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:state.actor.role==='team-leader'?{office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:{})}},
+      {$match:{'brokerRecord.0':{$exists:true},...(brokerLeadScope(state.actor,state.objectId))}},
       {$group:{_id:'$priority',count:{$sum:1}}},
     ]).toArray();
     const inviterNames=await originalBrokerInviterNames(state.db,docs,state.objectId);
-    const ids=docs.map(b=>b._id),ownLead=state.actor.role==='salesperson'?{assignedSalesperson:state.objectId(String(state.actor.id))}:state.actor.role==='team-leader'?{office:state.objectId(relationshipId(state.actor.office)),team:state.objectId(relationshipId(state.actor.team))}:{};
+    const ids=docs.map(b=>b._id),ownLead=brokerLeadScope(state.actor,state.objectId);
     const perBroker=ids.length?await state.db.collection('central-leads').aggregate([{$match:{broker:{$in:ids},...ownLead}},{$group:{_id:'$broker',count:{$sum:1}}}]).toArray():[];
     const countById=new Map(perBroker.map(row=>[String(row._id),row.count]));
     return Response.json({docs:docs.map(b=>{const publicBroker={...b};delete publicBroker.invitedBy;delete publicBroker.assignedSalesperson;return {...publicBroker,invitedByName:inviterNames.get(String(b._id))||'Unknown',totalLeads:countById.get(String(b._id))||0,registeredDeletionPermitted:state.actor.role==='super-admin'&&registeredBrokerDeletionPermitted(b.office,approvedRegisteredBrokerDeletionPolicy())}}),total,page,counts,expired,leadCounts,gates:documentReleaseGates()},{headers});
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     const parsed=inviteSchema.safeParse(JSON.parse(raw));if(!parsed.success)return Response.json({error:'Check name, agency, email and mobile number'},{status:400,headers});
     const mapping=await brokerAssignment(state,parsed.data);if(!mapping)return Response.json({error:'Eligible office, team and salesperson required'},{status:403,headers});
     const existing=await state.db.collection('crm-brokers').find({$or:[{email:parsed.data.email},{phone:parsed.data.phone}]},{projection:{_id:1,email:1,phone:1,office:1,team:1,assignedSalesperson:1,status:1,brokerId:1,revision:1}}).limit(2).toArray();
-    if(existing.length){const broker=existing[0];if(existing.length!==1||broker.email!==parsed.data.email||broker.phone!==parsed.data.phone||!broker.office?.equals(mapping.office)||!broker.team?.equals(mapping.team)||!broker.assignedSalesperson?.equals(mapping.assignedSalesperson)||!['invited','in-progress'].includes(broker.status)||broker.brokerId)return Response.json({error:'This contact already has an application. Ask the assigned salesperson to review it.'},{status:409,headers});
+    if(existing.length){const broker=existing[0];if(existing.length!==1||broker.email!==parsed.data.email||broker.phone!==parsed.data.phone||String(broker.office||'')!==String(mapping.office||'')||String(broker.team||'')!==String(mapping.team||'')||!broker.assignedSalesperson?.equals(mapping.assignedSalesperson)||!['invited','in-progress'].includes(broker.status)||broker.brokerId)return Response.json({error:'This contact already has an application. Ask the assigned salesperson to review it.'},{status:409,headers});
       try{const result=await resendInvitation(state,String(broker._id),broker.revision,new URL(request.url).origin);return Response.json({id:String(broker._id),message:result.emailState==='failed'?'Existing application retained, but email delivery failed. Retry after one minute.':'Existing incomplete registration retained; a fresh invitation has been '+result.emailState+'.'},{headers});}catch{return Response.json({error:'Invitation was recently sent or the application changed. Refresh and retry after one minute.'},{status:409,headers})}}
     const id=await createInvitation(state,parsed.data,mapping,new URL(request.url).origin);
     return Response.json({id,message:'Invitation saved. See the email delivery status in the broker list.'},{status:201,headers});

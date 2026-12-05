@@ -78,7 +78,7 @@ export async function persistManualLead(
   const phone = normalizedManualPhone(input.phone);
   const email = normalizedManualEmail(input.email);
   const individual=scope.officeId==="individual";
-  const office = individual?undefined:objectId(scope.officeId);
+  const office = individual?null:objectId(scope.officeId);
   let scanned = 0;
   for await (const lead of db.collection("central-leads").find(individual?{assignedSalesperson:objectId(input.salespersonId)}:{ office }).project({ phone: 1, email: 1 }).limit(10_001)) {
     if (++scanned > 10_000) throw new ManualLeadScanError();
@@ -88,10 +88,10 @@ export async function persistManualLead(
   if (followUp && !Number.isFinite(followUp.getTime())) throw new Error("Invalid follow-up date");
   const now = new Date();
   const leadId = objectId();
-  const team = individual?undefined:objectId(scope.teamId);
+  const team = individual?null:objectId(scope.teamId);
   const salesperson = objectId(input.salespersonId);
   const actor = objectId(actorId);
-  if ((input.source === "Broker") !== Boolean(input.brokerId) || (individual && input.brokerId)) throw new ManualLeadBrokerError("Select a registered broker in an authorized office");
+  if ((input.source === "Broker") !== Boolean(input.brokerId)) throw new ManualLeadBrokerError("Select a registered broker in an authorized office");
   const session = client.startSession();
   try {
     await session.withTransaction(async () => {
@@ -99,6 +99,7 @@ export async function persistManualLead(
       if (input.source === "Broker") {
         const broker = await db.collection("crm-brokers").findOne({ _id: objectId(input.brokerId!), status: "registered", office, team }, { session });
         if (!broker) throw new ManualLeadBrokerError("Select a registered broker in your authorized office and team");
+        if (individual && actorRole === "salesperson" && String(broker.assignedSalesperson) !== actorId) throw new ManualLeadBrokerError("Broker access denied");
         const original=(await originalBrokerInviters(db,[broker],session)).get(String(broker._id));
         if (!original) throw new ManualLeadBrokerError("Broker inviter attribution unavailable");
         if (actorRole === "salesperson" && original !== actorId) throw new ManualLeadBrokerError("Broker access denied");
@@ -109,7 +110,7 @@ export async function persistManualLead(
         if(lock.modifiedCount!==1)throw new Error("Broker changed. Refresh before retrying.");
         await db.collection("crm-broker-activities").insertOne({broker:broker._id,office,team,actor,type:"lead-linked",details:{lead:String(leadId),invitedBy:String(original)},createdAt:now,updatedAt:now},{session});
       }
-      if (await db.collection("central-leads").findOne({ idempotencyKey: manualLeadKey(scope.officeId, phone) }, { session, projection: { _id: 1 } })) {
+      if (await db.collection("central-leads").findOne({ idempotencyKey: manualLeadKey(individual?`individual:${input.salespersonId}`:scope.officeId, phone) }, { session, projection: { _id: 1 } })) {
         throw new ManualLeadDuplicateError();
       }
       await db.collection("central-leads").insertOne({
@@ -119,7 +120,7 @@ export async function persistManualLead(
         budget: input.budget, message: input.requirements, notes: input.notes,
         ...(followUp ? { nextFollowUpAt: followUp } : {}),
         consent: true, consentRecordedAt: now, consentDisclosureVersion: "manual-in-person-v1",
-        idempotencyKey: manualLeadKey(scope.officeId, phone), office, team,
+        idempotencyKey: manualLeadKey(individual?`individual:${input.salespersonId}`:scope.officeId, phone), office, team,
         assignedSalesperson: salesperson, assignedAt: now,
         createdBy: actor, status: "new", createdAt: now, updatedAt: now,
       }, { session });

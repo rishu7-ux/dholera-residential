@@ -32,7 +32,7 @@ export default async function CrmDashboard({
   if(user.role==="salesperson" && user.salespersonType==="individual"){
     if(requestURL?.searchParams.get("scope")!=="individual")return <p>Individual CRM scope required.</p>;
     const contact=await payload.count({collection:"central-leads",where:{and:[{assignedSalesperson:{equals:user.id}},{leadType:{equals:"contact"}}]},overrideAccess:false,req:initPageResult.req});
-    return <CrmDashboardClient key={`individual:${user.id}`} officeId="" teamId="" userId={String(user.id)} officeCode="individual" officeName="Individual" role="salesperson" name={user.name||"CRM user"} roster={[]} contactCount={contact.totalDocs} />;
+    return <CrmDashboardClient key={`individual:${user.id}`} brokerManagementEnabled={brokerDeploymentMode(process.env)!==null} brokerLeadCreationEnabled={brokerDeploymentMode(process.env)!==null} officeId="individual" teamId="" userId={String(user.id)} officeCode="individual" officeName="Individual" role="salesperson" name={user.name||"CRM user"} roster={[]} contactCount={contact.totalDocs} />;
   }
   if(isSuperAdmin(user) && requestURL?.searchParams.get("scope")==="individual"){
     const personId=requestURL.searchParams.get("person")||"";
@@ -40,7 +40,7 @@ export default async function CrmDashboard({
     const person=await payload.findByID({collection:"users",id:personId,depth:0,overrideAccess:false,req:initPageResult.req});
     if(person.role!=="salesperson"||person.active===false||(person as typeof person & {salespersonType?:string}).salespersonType!=="individual")return <p>Individual CRM access denied.</p>;
     const contact=await payload.count({collection:"central-leads",where:{and:[{assignedSalesperson:{equals:personId}},{leadType:{equals:"contact"}}]},overrideAccess:false,req:initPageResult.req});
-    return <CrmDashboardClient key={`individual:${personId}`} officeId="" teamId="" userId={personId} officeCode="individual" officeName={person.name||"Individual"} role="super-admin" name={user.name||"CRM user"} roster={[]} contactCount={contact.totalDocs}/>;
+    return <CrmDashboardClient key={`individual:${personId}`} brokerManagementEnabled={brokerDeploymentMode(process.env)!==null} brokerLeadCreationEnabled={brokerDeploymentMode(process.env)!==null} officeId="individual" teamId="" userId={personId} officeCode="individual" officeName={person.name||"Individual"} role="super-admin" name={user.name||"CRM user"} roster={[]} contactCount={contact.totalDocs}/>;
   }
 
   let requested;

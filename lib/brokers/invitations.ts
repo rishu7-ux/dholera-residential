@@ -8,7 +8,7 @@ export async function invitationIndexesReady(state: State) {
   const indexes = await state.db.collection('crm-brokers').indexes();
   return ['email','phone'].every(field => indexes.some(i => i.unique === true && Object.keys(i.key).length === 1 && i.key[field] === 1));
 }
-export async function createInvitation(state: State, input: {name:string;agencyName:string;email:string;phone:string}, mapping: {office: ReturnType<State['objectId']>;team:ReturnType<State['objectId']>;assignedSalesperson:ReturnType<State['objectId']>}, origin: string, deliver: BrokerDelivery = deliverBrokerMessage) {
+export async function createInvitation(state: State, input: {name:string;agencyName:string;email:string;phone:string}, mapping: {office: ReturnType<State['objectId']>|null;team:ReturnType<State['objectId']>|null;assignedSalesperson:ReturnType<State['objectId']>}, origin: string, deliver: BrokerDelivery = deliverBrokerMessage) {
   if(!await invitationIndexesReady(state)) throw Error('Broker duplicate-protection indexes unavailable');
   const token=invitation(), now=new Date();
   const session=state.client.startSession(); let brokerId='';

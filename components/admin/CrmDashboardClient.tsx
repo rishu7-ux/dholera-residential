@@ -585,7 +585,7 @@ export default function CrmDashboardClient({
           </button>
         </div>
       </aside>
-      {addLeadOpen && <ManualLeadForm brokerEnabled={brokerLeadCreationEnabled && officeCode !== "individual"} onClose={() => setAddLeadOpen(false)} role={role} currentOfficeId={officeCode === "individual" ? "individual" : officeId} />}
+      {addLeadOpen && <ManualLeadForm brokerEnabled={brokerLeadCreationEnabled} onClose={() => setAddLeadOpen(false)} role={role} currentOfficeId={officeCode === "individual" ? "individual" : officeId} />}
       <div className="crm-main">
         <header className="crm-topbar">
           <div className="crm-topbar__left">

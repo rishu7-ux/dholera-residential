@@ -64,11 +64,16 @@ export async function saveDraft(state:State,rawSession:string,input:unknown,subm
   if(documents.some(doc=>!(required.includes(doc.kind)||approvedPolicy?.optionalDocuments?.some(kind=>kind===doc.kind)||['signed-form','incorporation'].includes(doc.kind))))throw Error('Remove documents not applicable to this business type');
   validateRegistrationDocuments(documents,required);
   // The invitation owns assignment. External input cannot choose or change it.
-  const office=await state.db.collection('crm-offices').findOne({_id:b.office,active:true,code:{$in:['noida','ahmedabad']}},{session});if(!office)throw Error('Registration office unavailable');
+  const office=b.office?await state.db.collection('crm-offices').findOne({_id:b.office,active:true},{session}):null;
+  const individual=!b.office&&!b.team?await state.db.collection('users').findOne({_id:b.assignedSalesperson,role:'salesperson',salespersonType:'individual',active:true,office:null,team:null},{session}):null;
+  if(!office&&!individual)throw Error('Registration scope unavailable');
   let brokerId=b.brokerId;
   if(!brokerId){
-   const counter=await state.db.collection('crm-broker-counters').findOneAndUpdate({_id:b.office},{$inc:{sequence:1}},{upsert:true,returnDocument:'after',session});if(!counter)throw Error('Broker ID unavailable');
-   brokerId=`OMN-${office.code==='noida'?'NOI':'AHM'}-BR-${String(counter.sequence).padStart(4,'0')}`;
+   const scopeId=String(office?._id||individual!._id).toUpperCase();
+   const prefix=office?.code==='noida'?'NOI':office?.code==='ahmedabad'?'AHM':office?`O${scopeId}`:`I${scopeId}`;
+   const counterId=office?office._id:`individual:${individual!._id}`;
+   const counter=await state.db.collection<{_id:typeof counterId;sequence:number}>('crm-broker-counters').findOneAndUpdate({_id:counterId},{$inc:{sequence:1}},{upsert:true,returnDocument:'after',session});if(!counter||!Number.isSafeInteger(counter.sequence)||counter.sequence<1)throw Error('Broker ID unavailable');
+   brokerId=`OMN-${prefix}-BR-${String(counter.sequence).padStart(4,'0')}`;
    await state.db.collection('crm-broker-activities').insertOne({broker:b._id,office:b.office,team:b.team,type:'broker-id-generated',details:{brokerId},createdAt:new Date(),updatedAt:new Date()},{session});
   }
   const details={name:parsed.name,agencyName:parsed.agencyName,businessType:parsed.businessType||'',address:parsed.address,city:parsed.city,state:parsed.state,postalCode:parsed.postalCode,phone:parsed.phone,email:parsed.email};

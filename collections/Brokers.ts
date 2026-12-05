@@ -1,12 +1,14 @@
 import type { Access, CollectionConfig, Where } from 'payload';
 import { assignedTeamScope } from '../lib/crm/access';
-import { brokerScope, canVerify, type BrokerActor, statuses } from '../lib/brokers/policy';
+import { canVerify, type BrokerActor, statuses } from '../lib/brokers/policy';
+
+import {dynamicBrokerScope} from '../lib/brokers/scope';
 
 const deny: Access = () => false;
 const read: Access = async ({ req }) => {
   if (!req.user) return false;
   const actor = req.user as BrokerActor;
-  const scope = brokerScope(actor);
+  const scope = dynamicBrokerScope(actor);
   if (!scope) return false;
   if (actor.role === 'team-leader' && !await assignedTeamScope(actor as Parameters<typeof assignedTeamScope>[0], req.payload)) return false;
   return Object.keys(scope).length ? { and: Object.entries(scope).map(([field,value]) => ({ [field]: { equals: value } })) } as Where : true;
@@ -18,8 +20,8 @@ export const Brokers: CollectionConfig = {
   fields: [
     { name: 'name', type: 'text', required: true }, { name: 'agencyName', type: 'text', required: true },
     { name: 'email', type: 'email', required: true, unique: true }, { name: 'phone', type: 'text', required: true, unique: true },
-    { name: 'office', type: 'relationship', relationTo: 'crm-offices', required: true, index: true },
-    { name: 'team', type: 'relationship', relationTo: 'crm-teams', required: true, index: true },
+    { name: 'office', type: 'relationship', relationTo: 'crm-offices', required: false, index: true },
+    { name: 'team', type: 'relationship', relationTo: 'crm-teams', required: false, index: true },
     { name: 'assignedSalesperson', type: 'relationship', relationTo: 'users', required: true, index: true },
     { name: 'status', type: 'select', options: [...statuses], defaultValue: 'invited', required: true, index: true },
     { name: 'brokerId', type: 'text', unique: true, index: true },
@@ -36,8 +38,8 @@ export const BrokerActivities: CollectionConfig = {
     { name: 'broker', type: 'relationship', relationTo: 'crm-brokers', required: true, index: true },
     { name: 'actor', type: 'relationship', relationTo: 'users' },
     { name: 'actorRole', type: 'text' }, { name: 'type', type: 'text', required: true },
-    { name: 'office', type: 'relationship', relationTo: 'crm-offices', required: true },
-    { name: 'team', type: 'relationship', relationTo: 'crm-teams', required: true },
+    { name: 'office', type: 'relationship', relationTo: 'crm-offices', required: false },
+    { name: 'team', type: 'relationship', relationTo: 'crm-teams', required: false },
     { name: 'details', type: 'json' },
   ],
 };

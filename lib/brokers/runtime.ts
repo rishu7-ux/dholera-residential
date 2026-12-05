@@ -1,7 +1,8 @@
 import { getPayload } from 'payload';
 import config from '../../payload.config';
 import { assignedTeamScope, isSuperAdmin, relationshipId } from '../crm/access';
-import { brokerScope, type BrokerActor } from './policy';
+import { type BrokerActor } from './policy';
+import {dynamicBrokerScope,isIndividualBrokerActor} from './scope';
 import {brokerDeploymentMode} from './deployment-policy';
 import {originalBrokerInviters} from './attribution';
 
@@ -11,15 +12,15 @@ export async function brokerContext(request: Request) {
   const { user } = await payload.auth({ headers: request.headers });
   if (!user) return null;
   const actor = user as BrokerActor;
-  const scope = brokerScope(actor);
+  const scope = dynamicBrokerScope(actor);
   if (!scope) return null;
   if (actor.role === 'team-leader' && !await assignedTeamScope(actor as Parameters<typeof assignedTeamScope>[0], payload)) return null;
   const connection = payload.db.connection;
   if (!connection?.db) throw new Error('Database unavailable');
   const objectId = (value: string) => new connection.base.Types.ObjectId(value);
-  const filter: Record<string, unknown> = Object.fromEntries(Object.entries(scope).map(([k,v]) => [k,objectId(String(v))]));
+  const filter: Record<string, unknown> = Object.fromEntries(Object.entries(scope).map(([k,v]) => [k,v === null ? null : objectId(String(v))]));
   if (actor.role === 'salesperson') {
-    delete filter.assignedSalesperson;
+    if(!isIndividualBrokerActor(actor))delete filter.assignedSalesperson;
     const legacy=await connection.db.collection('crm-brokers').find({office:filter.office,team:filter.team,invitedBy:{$exists:false}},{projection:{_id:1,assignedSalesperson:1}}).toArray();
     const original=await originalBrokerInviters(connection.db,legacy);
     const legacyIds=[...original].filter(([,person])=>person===String(actor.id)).map(([id])=>objectId(id));
@@ -35,6 +36,12 @@ export const privateHeaders = { 'Cache-Control': 'private, no-store', 'X-Content
 export async function brokerAssignment(state: NonNullable<Awaited<ReturnType<typeof brokerContext>>>, input: {office?:string; team?:string; assignedSalesperson?:string}) {
   const {actor, db, objectId} = state;
   const admin = isSuperAdmin(actor);
+  const individualPerson = isIndividualBrokerActor(actor) ? String(actor.id) : admin && input.office === 'individual' ? input.assignedSalesperson : null;
+  if(individualPerson){
+    if(!/^[a-f\d]{24}$/i.test(individualPerson))return null;
+    const person=await db.collection('users').findOne({_id:objectId(individualPerson),role:'salesperson',salespersonType:'individual',active:true,office:null,team:null});
+    return person?{office:null,team:null,assignedSalesperson:person._id}:null;
+  }
   const office = admin ? input.office : relationshipId(actor.office);
   const team = admin ? input.team : relationshipId(actor.team);
   const person = actor.role === 'salesperson' ? String(actor.id) : input.assignedSalesperson;
