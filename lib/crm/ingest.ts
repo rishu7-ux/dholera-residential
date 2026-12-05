@@ -22,7 +22,6 @@ export type CentralLeadInput = {
   legacyId?: string | number;
 };
 
-const NOIDA_CODE = "noida";
 const GLOBAL_COUNTER_KEY = "crm-global-equal-distribution-v1";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -167,16 +166,6 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
         }, { session });
       }
 
-      // Establish the one shared Noida office lazily, so first leads remain accepted
-      // before an administrator has completed staff provisioning.
-      const officeResult = await db.collection("crm-offices").findOneAndUpdate(
-        { code: NOIDA_CODE },
-        { $setOnInsert: { _id: new mongoose.Types.ObjectId(), code: NOIDA_CODE, name: "Noida", active: true, createdAt: new Date(), updatedAt: new Date() } },
-        { upsert: true, returnDocument: "after", session },
-      );
-      const noidaOffice = officeResult;
-      if (!noidaOffice || noidaOffice.active === false) throw new Error("Noida CRM office is inactive");
-
       const settings=await db.collection("crm-assignment-settings").findOne({key:"global"},{session,projection:{mode:1}});
       if(settings && !["automatic-equal","manual"].includes(String(settings.mode)))throw new Error("Invalid CRM assignment mode");
       const offices = await db.collection("crm-offices").find({active:true},{session}).toArray();
@@ -199,7 +188,7 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
       let sequence: number | undefined;
       if (rotation.length > 0) {
         const counter = await db.collection("crm-assignment-counters").findOneAndUpdate(
-          { key: GLOBAL_COUNTER_KEY, office: noidaOffice._id },
+          { key: GLOBAL_COUNTER_KEY, office: null },
           { $inc: { sequence: 1 }, $setOnInsert: { createdAt: new Date() }, $set: { updatedAt: new Date() } },
           { upsert: true, returnDocument: "after", session },
         );
@@ -223,7 +212,7 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
         idempotencyKey,
         consentRecordedAt: input.consent ? now : undefined,
         consentDisclosureVersion: input.consent ? `${input.website}:${input.source}:v1` : undefined,
-        office: office?._id ?? (salesperson ? undefined : noidaOffice._id),
+        office: office?._id,
         team: salesperson?.team,
         assignedSalesperson: salesperson?._id,
         assignedAt: salesperson ? now : undefined,
@@ -237,7 +226,7 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
       testHooks.beforeActivityInsert?.();
       await db.collection("crm-activities").insertMany([
         {
-          _id: new mongoose.Types.ObjectId(), lead: leadId, office: office?._id ?? (salesperson ? undefined : noidaOffice._id),
+          _id: new mongoose.Types.ObjectId(), lead: leadId, office: office?._id,
           assignedSalesperson: salesperson?._id, event: "created",
           details: { website: input.website, source: input.source }, createdAt: now, updatedAt: now,
         },

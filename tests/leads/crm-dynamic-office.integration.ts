@@ -28,9 +28,7 @@ const officePersonIds = [new mongoose.Types.ObjectId(), new mongoose.Types.Objec
 const individualIds = [new mongoose.Types.ObjectId(), new mongoose.Types.ObjectId()];
 const fixtureIds = [leaderId, ...officePersonIds, ...individualIds];
 const code = `synthetic-${randomUUID().slice(0, 12)}`;
-const noida = await db.collection("crm-offices").findOne({ code: "noida", active: true });
-assert.ok(noida);
-const counterRef = { key: "crm-global-equal-distribution-v1", office: noida._id };
+const counterRef = { key: "crm-global-equal-distribution-v1", office: null };
 const originalCounter = await db.collection("crm-assignment-counters").findOne(counterRef);
 const keys: string[] = [];
 let committed = 0;
