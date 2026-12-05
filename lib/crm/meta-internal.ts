@@ -5,6 +5,10 @@ import {metaKey,validateInternalMetaLead,type InternalMetaLead} from './meta-lea
 /** Internal TEST workflow. No public write route, webhook, Graph API or account credentials. */
 export async function ingestInternalMetaLead(input:InternalMetaLead){
  if(process.env.VERCEL_ENV==='production'||process.env.META_INTERNAL_TEST_INGEST!=='1')throw Error('Meta ingestion unavailable');
+ return ingestVerifiedMetaLead(input);
+}
+/** Shared ingestion; callers must authenticate their trusted source before invoking. */
+export async function ingestVerifiedMetaLead(input:InternalMetaLead){
  validateInternalMetaLead(input);await connectDB();const db=mongoose.connection.db;if(!db)throw Error('CRM database unavailable');
  const phone=input.phone.replace(/\D/g,'');const email=input.email?.trim().toLowerCase();
  const duplicate=await db.collection('central-leads').findOne({$or:[{idempotencyKey:metaKey(input.externalLeadId)},{phone:{$in:[phone,input.phone]}},...(email?[{email}]:[])]},{projection:{_id:1}});
