@@ -13,6 +13,7 @@ import {
   LuCalendarDays,
   LuChartColumn,
   LuChartPie,
+  LuChevronDown,
   LuChevronLeft,
   LuChevronRight,
   LuDownload,
@@ -20,6 +21,7 @@ import {
   LuLayoutDashboard,
   LuLogOut,
   LuMail,
+  LuMegaphone,
   LuMenu,
   LuPencil,
   LuPlus,
@@ -277,6 +279,7 @@ export default function CrmDashboardClient({
   const [manualSetupURL, setManualSetupURL] = useState("");
   const [brokerView, setBrokerView] = useState<string | null>(null);
   const [metaView,setMetaView]=useState<"overview"|"leads"|"campaigns"|"people"|"settings"|null>(null);
+  const [metaMenuOpen,setMetaMenuOpen]=useState(false);
   const [brokerTarget, setBrokerTarget] = useState<HTMLElement | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -566,7 +569,25 @@ export default function CrmDashboardClient({
               )}
               </Fragment>
             ))}
-          <div className="meta-nav-items"><div className="crm-sidebar__caption">META ADS MANAGEMENT</div>{metaViews.map(([key,label,Icon])=><button key={key} type="button" title={collapsed?label:undefined} className={`crm-nav__link${metaView===key?" crm-nav__link--active":""}`} onClick={()=>{setMetaView(key);setBrokerView(null);setDrawer(false)}}><Icon aria-hidden="true"/><span>{label}</span></button>)}</div>
+          <details className="meta-nav" open={metaMenuOpen}>
+            <summary className={`crm-nav__link${metaView !== null ? " meta-nav__parent--active" : ""}`}
+              title={collapsed ? "Meta Ads Management" : undefined}
+              onClick={(event) => { event.preventDefault(); setMetaMenuOpen(!metaMenuOpen); if (collapsed) setCollapsed(false); }}>
+              <LuMegaphone aria-hidden="true" />
+              <span>Meta Ads Management</span>
+              <LuChevronDown className="meta-nav__chevron" aria-hidden="true" />
+            </summary>
+            <div className="meta-nav__items">
+              {metaViews.map(([key,label,Icon]) => (
+                <button key={key} type="button" title={collapsed ? label : undefined}
+                  aria-current={metaView === key ? "page" : undefined}
+                  className={`crm-nav__link meta-nav__item${metaView === key ? " meta-nav__item--active" : ""}`}
+                  onClick={() => { setMetaView(key); setMetaMenuOpen(true); setBrokerView(null); setDrawer(false); }}>
+                  <Icon aria-hidden="true" /><span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </details>
           {brokerManagementEnabled && <BrokerManagement role={role} currentOffice={officeId} officeName={officeName} target={brokerTarget} activeView={brokerView} onNavigate={(view) => { setBrokerView(view);setMetaView(null); setDrawer(false); }} />}
         </nav>
         <div className="crm-sidebar__bottom">
