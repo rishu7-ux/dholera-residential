@@ -51,7 +51,7 @@ export async function GET(request: Request) {
     const teamId = teamScope ? teamScope.teamId : "";
     if (user.role === "team-leader" && !teamId) return fail(403, "CRM team access denied");
 
-    const officeResult = await payload.find({
+    const officeResult = individual ? null : await payload.find({
       collection: "crm-offices",
       where: {and:[{active:{equals:true}},requested?{code:{equals:requested}}:isSuperAdmin(user)?{code:{equals:"noida"}}:{id:{equals:relationshipId(user.office)}}]},
       depth: 0,
@@ -59,7 +59,7 @@ export async function GET(request: Request) {
       user,
       overrideAccess: false,
     });
-    const office = individual ? null : officeResult.totalDocs <= 2 ? selectCrmOffice(user, officeResult.docs, requested) : null;
+    const office = officeResult && officeResult.totalDocs <= 2 ? selectCrmOffice(user, officeResult.docs, requested) : null;
     if (!office && !individual) return fail(403, "CRM office access denied");
     const officeCode = individual ? "Individual" : office?.name || office?.code || "CRM Office";
 
