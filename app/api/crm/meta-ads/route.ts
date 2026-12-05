@@ -1,4 +1,3 @@
-import mongoose from 'mongoose';
 import {getPayload} from 'payload';
 import config from '../../../../payload.config';
 import {assignedTeamScope,isSuperAdmin,relationshipId} from '../../../../lib/crm/access';
@@ -6,13 +5,13 @@ export const dynamic='force-dynamic';export const runtime='nodejs';
 const headers={'Cache-Control':'private, no-store','Vary':'Cookie, Authorization','X-Content-Type-Options':'nosniff'};
 const fail=(status:number,error:string)=>Response.json({error},{status,headers});
 const valid=(id:string)=>/^[a-f\d]{24}$/i.test(id);
-const oid=(id:string)=>new mongoose.Types.ObjectId(id);
 export async function GET(request:Request){
  try{
   const payload=await getPayload({config});const {user}=await payload.auth({headers:request.headers});
   if(!user)return fail(401,'Authentication required');
   if(!isSuperAdmin(user)&&!['team-leader','salesperson'].includes(String(user.role)))return fail(403,'CRM access denied');
   const db=payload.db.connection?.db;if(!db)return fail(503,'CRM database unavailable');
+  const oid=(id:string)=>new payload.db.connection.base.Types.ObjectId(id);
   const query=new URL(request.url).searchParams,office=query.get('office')||'',person=query.get('person')||'';
   if(office&&office!=='individual'&&!valid(office)||person&&!valid(person))return fail(400,'Invalid filter');
   const actor=user as typeof user &{active?:boolean;salespersonType?:string};if(actor.active===false)return fail(403,'CRM access denied');
