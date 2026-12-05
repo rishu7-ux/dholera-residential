@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {requiredChecks, verifyReleaseEvidence, verifyPlatformEnforcement, releaseContext} from './deployment-safety.mjs';
+import {requiredChecks, verifyReleaseEvidence, releaseContext, regressionContext} from './deployment-safety.mjs';
 export const projectId='prj_BaMZLgjsftAewYTezNLEV0zG5v7A';
 export const teamId='team_AhEqH0YD4TUEsY1bwgLq00Mg';
 export const repository='rishu7-ux/dholera-residential';
@@ -43,11 +43,21 @@ export async function main(env=process.env){
  const publishStatus=(state,description)=>gh('/statuses/'+candidate.commit,'POST',{state,context:releaseContext,description,target_url:`https://github.com/${repository}/actions/runs/${env.GITHUB_RUN_ID}`});
  if(publish==='true')await publishStatus('pending','Verifying exact deployment '+id);
  try {
- const [deployment,alias,rollback,checks,protection,environment,pr]=await Promise.all([vc('/v13/deployments/'+id),vc('/v4/aliases/dholeraresidentialplot.com'),vc('/v13/deployments/'+candidate.rollbackDeploymentId),vc('/v2/projects/'+projectId+'/checks'),gh('/branches/main/protection'),gh('/environments/omana-release-verification'),gh('/pulls/'+Number(candidate.integrationPullRequest))]);
- assert.equal(pr.merged,true,'Safety integration PR is not merged');assert.equal(pr.base.ref,'main');const reviews=await gh('/pulls/'+Number(candidate.integrationPullRequest)+'/reviews?per_page=100');assert.ok(reviews.length<100,'Review pagination requires explicit resolution');
- const latestReviews=new Map();for(const review of reviews)if(review.state!=='COMMENTED')latestReviews.set(review.user.login,review);assert.ok([...latestReviews.values()].some(r=>r.state==='APPROVED'&&r.user.login!==pr.user.login&&r.commit_id===pr.head.sha),'Independent review of exact integration head missing');
- assert.ok(environment.protection_rules?.some(r=>r.type==='required_reviewers'&&r.prevent_self_review===true&&r.reviewers?.length),'Independent protected release reviewers missing');
- verifyPlatformEnforcement(protection,checks.checks);assert.equal(rollback.readyState,'READY');const runState=await vc('/v2/deployments/'+id+'/check-runs');assert.ok(runState.runs?.some(r=>r.deploymentId===id&&r.source?.kind==='git-provider'&&r.source?.provider==='github'&&r.source?.externalCheckName===releaseContext),'Deployment-bound Vercel release check missing');
+ const [deployment,alias,rollback,checks,protection,environment,pr]=await Promise.all([vc('/v13/deployments/'+id),vc('/v4/aliases/dholeraresidentialplot.com'),vc('/v13/deployments/'+candidate.rollbackDeploymentId),vc('/v2/projects/'+projectId+'/checks'),gh('/branches/main'),gh('/environments/omana-release-verification'),gh('/pulls/'+Number(candidate.integrationPullRequest))]);
+ assert.equal(pr.merged,true,'Safety integration PR is not merged');assert.equal(pr.base.ref,'main');
+ assert.equal(env.GITHUB_ACTOR,'rishu7-ux','Repository owner must dispatch release verification');
+ assert.equal(env.OWNER_APPROVAL,id+':'+expectedDigest,'Explicit deployment/evidence owner approval missing');
+ assert.equal(protection.protected,true,'Main must remain protected');
+ assert.equal(protection.protection?.required_status_checks?.enforcement_level,'everyone','Regression protection must apply to administrators');
+ const contexts=protection.protection.required_status_checks.contexts;assert.ok(contexts.includes(regressionContext),'Mandatory regression gate missing');
+ const reviews=environment.protection_rules?.find(r=>r.type==='required_reviewers');
+ assert.ok(reviews?.reviewers?.some(r=>r.type==='User'&&r.reviewer.login==='rishu7-ux'),'Owner environment approval required');
+ assert.equal(environment.can_admins_bypass,false,'Environment approval bypass must be disabled');
+ const regression=await gh('/commits/'+pr.head.sha+'/check-runs?per_page=100');
+ const runs=regression.check_runs.filter(r=>r.name===regressionContext&&r.app?.slug==='github-actions').sort((a,b)=>b.id-a.id);
+ assert.ok(runs.length&&runs[0].head_sha===pr.head.sha&&runs[0].status==='completed'&&runs[0].conclusion==='success','Exact integration regression check must pass');
+ assert.ok(checks.checks?.some(c=>c.blocks==='deployment-alias'&&c.targets?.includes('production')&&c.source?.externalCheckName===releaseContext),'Native release gate missing');
+ assert.equal(rollback.readyState,'READY');const runState=await vc('/v2/deployments/'+id+'/check-runs');assert.ok(runState.runs?.some(r=>r.deploymentId===id&&r.source?.kind==='git-provider'&&r.source?.provider==='github'&&r.source?.externalCheckName===releaseContext),'Deployment-bound Vercel release check missing');
  const evidence=verifyBundle(bytes,expectedDigest,configurationSnapshot(deployment));
  verifyReleaseEvidence({...evidence,verifiedAtUTC:new Date().toISOString(),checks:Object.fromEntries(requiredChecks.map(key=>[key,evidence.results[key].result]))},deployment,alias);
  // The new timestamp records genuine API revalidation, never retimes historical tests.

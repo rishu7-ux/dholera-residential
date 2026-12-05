@@ -10,6 +10,10 @@ on:
         description: SHA256 of reviewed release-evidence/<deployment_id>.json
         required: true
         type: string
+      owner_approval:
+        description: Confirm exact deployment_id:evidence_sha256
+        required: true
+        type: string
       publish_release_result:
         description: Requires separate LIVE authorization; success may permit Vercel aliasing
         required: true
@@ -19,6 +23,7 @@ permissions:
   contents: read
   pull-requests: read
   statuses: write
+  checks: read
 concurrency:
   group: omana-production-release-verification
   cancel-in-progress: false
@@ -39,6 +44,7 @@ jobs:
           node-version: '22'
       - name: Validate actual reviewed evidence and immutable hosted source
         env:
+          OWNER_APPROVAL: ${{ inputs.owner_approval }}
           GH_TOKEN: ${{ github.token }}
           VERCEL_RELEASE_READ_TOKEN: ${{ secrets.VERCEL_RELEASE_READ_TOKEN }}
           DEPLOYMENT_ID: ${{ inputs.deployment_id }}
