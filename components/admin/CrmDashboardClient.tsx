@@ -578,7 +578,7 @@ export default function CrmDashboardClient({
               <LuChevronDown className="meta-nav__chevron" aria-hidden="true" />
             </summary>
             <div className="meta-nav__items">
-              {metaViews.map(([key,label,Icon]) => (
+              {metaViews.filter(([key]) => key !== "settings" || role === "super-admin").map(([key,label,Icon]) => (
                 <button key={key} type="button" title={collapsed ? label : undefined}
                   aria-current={metaView === key ? "page" : undefined}
                   className={`crm-nav__link meta-nav__item${metaView === key ? " meta-nav__item--active" : ""}`}
