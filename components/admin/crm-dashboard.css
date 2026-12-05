@@ -124,8 +124,16 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  overflow: auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #e6a66f transparent;
 }
+.crm-nav::-webkit-scrollbar { width: 6px; height: 0; }
+.crm-nav::-webkit-scrollbar-thumb { background: #e6a66f; border-radius: 999px; }
+.crm-nav::-webkit-scrollbar-track { background: transparent; }
 .crm-nav__link {
   min-height: 43px;
   width: 100%;
