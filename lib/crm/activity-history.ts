@@ -1,7 +1,7 @@
 export const trackedLeadFields = [
   "status", "priority", "notes", "nextFollowUpAt", "assignedSalesperson",
   "name", "phone", "email", "project", "lastContactedAt", "message",
-  "budget", "source", "eventName", "eventLocation", "consent", "office", "team",
+  "budget", "source", "eventName", "eventLocation", "consent", "office", "team", "broker",
 ] as const;
 
 export type TrackedLeadField = (typeof trackedLeadFields)[number];
