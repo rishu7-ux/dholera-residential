@@ -71,6 +71,9 @@ export function approvedRegisteredBrokerDeletionPolicy():RegisteredBrokerDeletio
 export function registeredBrokerDeletionPermitted(office:unknown,policy:RegisteredBrokerDeletionPolicy|null,now=Date.now()):boolean{
  return !!policy&&typeof policy.version==='string'&&!!policy.version.trim()&&typeof policy.approvedBy==='string'&&!!policy.approvedBy.trim()&&Number.isFinite(Date.parse(policy.approvedAt))&&Date.parse(policy.approvedAt)<=now&&policy.purpose==='junk-fake-test'&&policy.confirmationIsClassification===true&&Array.isArray(policy.officeIds)&&policy.officeIds.length>0&&policy.officeIds.every(id=>/^[a-f\d]{24}$/i.test(id))&&policy.officeIds.includes(String(office));
 }
+export function registeredBrokerDeletionAvailableToActor(actor:{role?:string|null;active?:boolean|null}|null,office:unknown,policy:RegisteredBrokerDeletionPolicy|null,now=Date.now()):boolean{
+ return !!actor&&actor.active!==false&&isSuperAdmin(actor)&&registeredBrokerDeletionPermitted(office,policy,now);
+}
 export function instantBrokerDeletionBlocker(broker:RecordData,privateRecord:RecordData|null,documentCount:number,leadCount:number,now=Date.now(),policy:RegisteredBrokerDeletionPolicy|null=null):string|null{
  // Invitations created before the retention feature have no legalHold field.
  // Treat only an absent field or an explicit false as clear; reject any

@@ -1,5 +1,5 @@
 import {brokerLeadScope} from '../../../../lib/brokers/scope';
-import {approvedRegisteredBrokerDeletionPolicy,registeredBrokerDeletionPermitted} from '../../../../lib/brokers/deletion';
+import {approvedRegisteredBrokerDeletionPolicy,registeredBrokerDeletionAvailableToActor} from '../../../../lib/brokers/deletion';
 import { createInvitation, resendInvitation } from '../../../../lib/brokers/invitations';
 import { inviteSchema, documentReleaseGates } from '../../../../lib/brokers/policy';
 import { brokerContext, brokerAssignment, sameOrigin, privateHeaders as headers } from '../../../../lib/brokers/runtime';
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
     const ids=docs.map(b=>b._id),ownLead=brokerLeadScope(state.actor,state.objectId);
     const perBroker=ids.length?await state.db.collection('central-leads').aggregate([{$match:{broker:{$in:ids},...ownLead}},{$group:{_id:'$broker',count:{$sum:1}}}]).toArray():[];
     const countById=new Map(perBroker.map(row=>[String(row._id),row.count]));
-    return Response.json({docs:docs.map(b=>{const publicBroker={...b};delete publicBroker.invitedBy;delete publicBroker.assignedSalesperson;return {...publicBroker,invitedByName:inviterNames.get(String(b._id))||'Unknown',totalLeads:countById.get(String(b._id))||0,registeredDeletionPermitted:state.actor.role==='super-admin'&&registeredBrokerDeletionPermitted(b.office,approvedRegisteredBrokerDeletionPolicy())}}),total,page,counts,expired,leadCounts,gates:documentReleaseGates()},{headers});
+    return Response.json({docs:docs.map(b=>{const publicBroker={...b};delete publicBroker.invitedBy;delete publicBroker.assignedSalesperson;return {...publicBroker,invitedByName:inviterNames.get(String(b._id))||'Unknown',totalLeads:countById.get(String(b._id))||0,registeredDeletionPermitted:registeredBrokerDeletionAvailableToActor(state.actor,b.office,approvedRegisteredBrokerDeletionPolicy())}}),total,page,counts,expired,leadCounts,gates:documentReleaseGates()},{headers});
   } catch {return Response.json({error:'Broker management is unavailable for this deployment'},{status:503,headers});}
 }
 export async function POST(request: Request) {
