@@ -132,14 +132,15 @@ export function createInstantBrokerDeletion(loadPolicy:()=>RegisteredBrokerDelet
   const documentFilter={broker:{$in:[brokerId,id]}};
   const documents=await state.db.collection('crm-broker-documents').find(documentFilter,{session,projection:{_id:1,office:1,team:1,storageKey:1,encryptionVersion:1,legalHold:1,retentionProtected:1,mandatoryRetentionUntil:1,retentionUntil:1}}).toArray();
   const leadCount=await state.db.collection('central-leads').countDocuments({broker:{$in:[brokerId,id]}},{session});
-  const linkedActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:{$in:[brokerId,id]},type:'lead-linked'},{session});
   const heldActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:{$in:[brokerId,id]},legalHold:true},{session});
   if(heldActivity)throw new BrokerDeletionBlocked('Legal hold clearance is required before deletion.');
   const policy=loadPolicy(),documentPolicy=loadDocumentPolicy();
   const documentBlocked=brokerDocumentCascadeBlocker(broker,documents,policy,documentPolicy);
   if(documentBlocked)throw new BrokerDeletionBlocked(documentBlocked);
   for(const privateRecord of privateRecords.length?privateRecords:[null]){
-   const blocked=instantBrokerDeletionBlocker(broker,privateRecord,0,leadCount+linkedActivity,Date.now(),policy);
+   // Historical link activity is retained as audit evidence after a lead is
+   // transferred. Only current lead relationships block deletion.
+   const blocked=instantBrokerDeletionBlocker(broker,privateRecord,0,leadCount,Date.now(),policy);
    if(blocked)throw new BrokerDeletionBlocked(blocked);
   }
   const termination=['registered','submitted'].includes(String(broker.status));
