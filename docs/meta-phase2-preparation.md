@@ -152,3 +152,18 @@ Contact/location/custom answers persist in existing lead fields/attribution and 
 visible in the authorized Meta detail drawer. No collection or migration is added.
 Page subscription remains prepared only under the latest request. TEST delivery
 requires explicit Page subscription authorization and recorded synthetic IDs.
+
+## Dashboard-origin receipt-only verification — 2026-12-08
+
+Owner confirms Unpublished app and dashboard-only test webhook delivery restriction.
+META_WEBHOOK_RECEIPT_ONLY=1 is accepted only with verified Preview TEST identity,
+META_EXTERNAL_ENABLED=0, CRM email disabled, and an empty lead-ID allowlist.
+The POST route validates the original-body App Secret signature, accepts only
+bounded Page/leadgen samples, logs a generated receipt ID, UTC timestamp, payload
+SHA-256, byte count and event count, then returns EVENT_RECEIVED. It never logs
+payload values, Page/lead IDs, secrets or contact data, and never reaches the
+inbox/database/Graph/ingestion path. Production and active-ingestion combinations
+fail closed. This mode proves transport of Meta Dashboard samples only; it does
+not establish real leadgen delivery eligibility or real-customer ingestion.
+No valid signature is sent to this hosted receiver by local test scripts before
+owner's Send to My Server action; local unit tests use a synthetic secret only.

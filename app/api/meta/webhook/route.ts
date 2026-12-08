@@ -1,3 +1,4 @@
+import {metaTestReceiptEnabled,acknowledgeMetaTestReceipt} from '../../../../lib/crm/meta-test-receipt';
 import {metaLeadAllowedInEnvironment} from '../../../../lib/crm/meta-test-scope';
 import {timingSafeEqual} from 'node:crypto';
 import {validMetaSignature} from '../../../../lib/crm/meta-webhook';
@@ -14,12 +15,14 @@ export async function GET(request:Request){
  return reply(200,q.get('hub.challenge')||'');
 }
 export async function POST(request:Request){
- if(process.env.META_EXTERNAL_ENABLED!=='1')return reply(503,'Meta integration disabled');
+ let receiptOnly=false;try{receiptOnly=metaTestReceiptEnabled(process.env)}catch{return reply(503,'TEST receiver isolation unavailable')}
+ if(process.env.META_EXTERNAL_ENABLED!=='1'&&!receiptOnly)return reply(503,'Meta integration disabled');
  try{
   const reader=request.body?.getReader();if(!reader)return reply(400,'Invalid notification');
   const chunks:Uint8Array[]=[];let size=0;
   for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>262144){await reader.cancel();return reply(413,'Notification too large')}chunks.push(value)}
   const raw=Buffer.concat(chunks);
+  if(receiptOnly)return acknowledgeMetaTestReceipt(raw,request.headers.get('x-hub-signature-256'),process.env);
   if(!validMetaSignature(raw,request.headers.get('x-hub-signature-256'),process.env.META_APP_SECRET||''))return reply(403,'Signature denied');
   let events;try{events=metaNotices(JSON.parse(raw.toString()),process.env.META_PAGE_ID||'')}catch{return reply(400,'Invalid notification')}
   events=events.filter(event=>metaLeadAllowedInEnvironment(event.leadId,process.env));
