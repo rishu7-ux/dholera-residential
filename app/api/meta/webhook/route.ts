@@ -1,3 +1,4 @@
+import {metaLeadAllowedInEnvironment} from '../../../../lib/crm/meta-test-scope';
 import {timingSafeEqual} from 'node:crypto';
 import {validMetaSignature} from '../../../../lib/crm/meta-webhook';
 import {metaNotices,enqueueMetaNotices} from '../../../../lib/crm/meta-inbox';
@@ -21,6 +22,8 @@ export async function POST(request:Request){
   const raw=Buffer.concat(chunks);
   if(!validMetaSignature(raw,request.headers.get('x-hub-signature-256'),process.env.META_APP_SECRET||''))return reply(403,'Signature denied');
   let events;try{events=metaNotices(JSON.parse(raw.toString()),process.env.META_PAGE_ID||'')}catch{return reply(400,'Invalid notification')}
+  events=events.filter(event=>metaLeadAllowedInEnvironment(event.leadId,process.env));
+  if(!events.length)return reply(200,'EVENT_RECEIVED');
   await connectDB();const db=mongoose.connection.db;if(!db)throw Error('Database unavailable');
   await enqueueMetaNotices(db,events);
   return reply(200,'EVENT_RECEIVED');

@@ -1,3 +1,4 @@
+import {metaLeadAllowedInEnvironment} from './meta-test-scope';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import type {InternalMetaLead} from './meta-lead-input';
 export function validMetaSignature(body:Buffer,signature:string|null,secret:string){
@@ -7,6 +8,7 @@ export function validMetaSignature(body:Buffer,signature:string|null,secret:stri
 type LeadData={id:string;form_id:string;field_data:{name:string;values:string[]}[];campaign_id?:string;campaign_name?:string;adset_name?:string;ad_name?:string};
 export async function retrieveMetaLead(id:string,pageId:string,env:Record<string,string|undefined>,fetcher:typeof fetch=fetch):Promise<InternalMetaLead>{
  if(env.META_EXTERNAL_ENABLED!=='1'||!env.META_PAGE_ACCESS_TOKEN||!env.META_APP_SECRET||pageId!==env.META_PAGE_ID||!/^\d+$/.test(id)||!/^v\d+\.\d+$/.test(env.META_GRAPH_API_VERSION||''))throw Error('Meta configuration unavailable');
+ if(!metaLeadAllowedInEnvironment(id,env))throw Error('Lead not approved for synthetic TEST');
  const url=new URL(`https://graph.facebook.com/${env.META_GRAPH_API_VERSION}/${id}`);
  url.searchParams.set('fields','id,form_id,field_data,campaign_id,campaign_name,adset_name,ad_name');
  url.searchParams.set('appsecret_proof',createHmac('sha256',env.META_APP_SECRET).update(env.META_PAGE_ACCESS_TOKEN).digest('hex'));

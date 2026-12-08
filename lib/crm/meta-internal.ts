@@ -1,3 +1,4 @@
+import {metaLeadAllowedInEnvironment} from './meta-test-scope';
 import mongoose from 'mongoose';
 import connectDB from '../mongodb';
 import {ingestCentralLead} from './ingest';
@@ -9,7 +10,7 @@ export async function ingestInternalMetaLead(input:InternalMetaLead){
 }
 /** Shared ingestion; callers must authenticate their trusted source before invoking. */
 export async function ingestVerifiedMetaLead(input:InternalMetaLead){
- validateInternalMetaLead(input);await connectDB();const db=mongoose.connection.db;if(!db)throw Error('CRM database unavailable');
+ validateInternalMetaLead(input);if(!metaLeadAllowedInEnvironment(input.externalLeadId,process.env))throw Error('Lead not approved for synthetic TEST');await connectDB();const db=mongoose.connection.db;if(!db)throw Error('CRM database unavailable');
  const phone=input.phone.replace(/\D/g,'');const email=input.email?.trim().toLowerCase();
  const duplicate=await db.collection('central-leads').findOne({$or:[{idempotencyKey:metaKey(input.externalLeadId)},{phone:{$in:[phone,input.phone]}},...(email?[{email}]:[])]},{projection:{_id:1}});
  if(duplicate)return{id:String(duplicate._id),duplicate:true,assigned:false};

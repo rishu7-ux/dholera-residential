@@ -119,3 +119,18 @@ Exact TEST activation variables:
 
 A public callback needs a narrowly selected Preview domain protection exception; do not
 disable project-wide protection or use a secret bypass query parameter in the callback.
+
+## Synthetic-only safety gate — 2026-12-08
+
+Preview ingestion now requires META_TEST_ONLY=1 and an exact numeric
+META_TEST_LEAD_IDS allowlist (maximum 100 IDs). The existing staging identity
+validator must accept the project/host/database/username and disabled SMTP.
+Signed webhook events outside the list are acknowledged but never queued or
+retrieved. Graph retrieval and the shared ingestion boundary independently
+recheck the same list, protecting against stale inbox jobs. An empty list
+permits no leads. Test settings are refused in Production. No wildcard mode.
+
+Recommended initial approval candidate: 1465752455603527 — Dholera ( Akru/Valinda).
+It is ACTIVE in completed discovery. Selection is a recommendation, not consent
+approval. Review its fields/privacy consent before approving synthetic use.
+No Page subscription or synthetic lead creation has been performed.
