@@ -134,3 +134,21 @@ Recommended initial approval candidate: 1465752455603527 — Dholera ( Akru/Vali
 It is ACTIVE in completed discovery. Selection is a recommendation, not consent
 approval. Review its fields/privacy consent before approving synthetic use.
 No Page subscription or synthetic lead creation has been performed.
+
+## Corrected TEST form — 2026-12-08
+
+Owner replaces old candidate 1465752455603527 with 2109761133313626,
+Dholera (Akru/Valinda) - CRM TEST. Graph confirms ACTIVE and Page 553642847833834.
+Privacy URL is https://omanaprojects.com/privacy-policy. Contact Consent body:
+“I agree that Omana Projects may contact me by phone, WhatsApp or email regarding
+my property enquiry and site visit preferences. My personal information will be
+handled according to the Omana Projects Privacy Policy.” Owner confirms required
+checkbox; API legal_content returns body only, not checkbox/required configuration.
+Rendered consent remains owner-confirmed, not agent browser verified.
+Graph questions: email, full_name, phone_number, city, state only. Budget and visit
+preference keys are supported when present; they are absent on this corrected form.
+Ending URL returned by Graph is http://www.omanaprojects.com/; no asset is changed.
+Contact/location/custom answers persist in existing lead fields/attribution and are
+visible in the authorized Meta detail drawer. No collection or migration is added.
+Page subscription remains prepared only under the latest request. TEST delivery
+requires explicit Page subscription authorization and recorded synthetic IDs.

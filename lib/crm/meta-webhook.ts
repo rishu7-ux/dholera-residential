@@ -18,6 +18,10 @@ export async function retrieveMetaLead(id:string,pageId:string,env:Record<string
  if(lead.id!==id||!Array.isArray(lead.field_data)||!env.META_APPROVED_FORM_IDS?.split(',').map(x=>x.trim()).includes(lead.form_id))throw Error('Meta form is not approved');
  // Form allowlisting requires documented consent review before activation.
  if(env.META_FORM_CONSENT_APPROVED!=='1')throw Error('Meta consent approval missing');
+ return mapMetaLead(lead);
+}
+/** Exact provider keys; never invent answers absent from a form. */
+export function mapMetaLead(lead:LeadData):InternalMetaLead{
  const field=(name:string)=>lead.field_data.find(x=>x.name===name)?.values?.[0]?.trim()||'';
- return {externalLeadId:id,name:field('full_name')||[field('first_name'),field('last_name')].filter(Boolean).join(' '),phone:field('phone_number'),email:field('email')||undefined,consent:true,campaignId:lead.campaign_id,campaignName:lead.campaign_name,adSetName:lead.adset_name,adName:lead.ad_name};
+ return {externalLeadId:lead.id,formId:lead.form_id,name:field('full_name')||[field('first_name'),field('last_name')].filter(Boolean).join(' '),phone:field('phone_number'),email:field('email')||undefined,city:field('city')||undefined,state:field('state')||undefined,plotBudget:field('what_is_your_budget_for_a_residential_plot')||undefined,visitPreference:field('when_would_you_be_available_for_a_site/office_visit')||undefined,consent:true,campaignId:lead.campaign_id,campaignName:lead.campaign_name,adSetName:lead.adset_name,adName:lead.ad_name};
 }
