@@ -88,3 +88,82 @@ Owner confirms assets, operator access, reviewed form consent, privacy/deletion 
 scoped secret configuration. Meta grants required access. Complete hosted signature/Graph/
 retry tests and durable processing preparation, then request separate activation and Production
 deployment approval. Existing TEST UI acceptance does not constitute real Meta delivery evidence.
+
+## Durable processing — 2026-12-07
+
+Integrated on the verified LIVE ccfc9fb baseline; Broker Delete remains intact.
+Webhook signature and Page validation precede durable majority-acknowledged inbox writes.
+`crm-meta-webhook-inbox` uses deterministic Page/lead `_id` keys. Only identifiers,
+lease state and sanitized outcome codes are saved, never tokens or form PII.
+A five-minute worker uses existing CRON_SECRET bearer authorization. External integration
+must be enabled explicitly; it remains OFF in this TEST release. GET challenge-only
+verification may be enabled on Preview with META_WEBHOOK_VERIFICATION_ENABLED=1;
+this does not enable POST delivery, Graph retrieval or ingestion.
+Atomic worker leases expire after two minutes. Failed work retries with bounded exponential
+backoff; eight failed attempts retain an exhausted record. Super Admin can explicitly requeue
+a failed job via same-origin POST /api/meta/worker with {"id":"PAGE:LEAD"}.
+An interrupted job after ingestion safely reuses the existing transactional Meta idempotency
+and contact deduplication; no additional assignment is made. No office is created.
+Preview cron execution is not automatic on Vercel: authorized synthetic tests invoke the
+worker directly. Production scheduling remains subject to separate activation approval.
+
+Exact TEST activation variables:
+- META_EXTERNAL_ENABLED=0
+- META_WEBHOOK_VERIFICATION_ENABLED=1 (Preview GET verification only)
+- META_WEBHOOK_VERIFY_TOKEN: rotated private TEST secret
+- META_APP_SECRET, META_PAGE_ACCESS_TOKEN: not configured until authorized
+- META_PAGE_ID, META_APPROVED_FORM_IDS: actual approved non-secret IDs
+- META_GRAPH_API_VERSION: pin the supported version in the Meta App dashboard
+- META_FORM_CONSENT_APPROVED=0 until approved
+- CRON_SECRET: existing worker credential, never expose to Meta
+
+A public callback needs a narrowly selected Preview domain protection exception; do not
+disable project-wide protection or use a secret bypass query parameter in the callback.
+
+## Synthetic-only safety gate — 2026-12-08
+
+Preview ingestion now requires META_TEST_ONLY=1 and an exact numeric
+META_TEST_LEAD_IDS allowlist (maximum 100 IDs). The existing staging identity
+validator must accept the project/host/database/username and disabled SMTP.
+Signed webhook events outside the list are acknowledged but never queued or
+retrieved. Graph retrieval and the shared ingestion boundary independently
+recheck the same list, protecting against stale inbox jobs. An empty list
+permits no leads. Test settings are refused in Production. No wildcard mode.
+
+Recommended initial approval candidate: 1465752455603527 — Dholera ( Akru/Valinda).
+It is ACTIVE in completed discovery. Selection is a recommendation, not consent
+approval. Review its fields/privacy consent before approving synthetic use.
+No Page subscription or synthetic lead creation has been performed.
+
+## Corrected TEST form — 2026-12-08
+
+Owner replaces old candidate 1465752455603527 with 2109761133313626,
+Dholera (Akru/Valinda) - CRM TEST. Graph confirms ACTIVE and Page 553642847833834.
+Privacy URL is https://omanaprojects.com/privacy-policy. Contact Consent body:
+“I agree that Omana Projects may contact me by phone, WhatsApp or email regarding
+my property enquiry and site visit preferences. My personal information will be
+handled according to the Omana Projects Privacy Policy.” Owner confirms required
+checkbox; API legal_content returns body only, not checkbox/required configuration.
+Rendered consent remains owner-confirmed, not agent browser verified.
+Graph questions: email, full_name, phone_number, city, state only. Budget and visit
+preference keys are supported when present; they are absent on this corrected form.
+Ending URL returned by Graph is http://www.omanaprojects.com/; no asset is changed.
+Contact/location/custom answers persist in existing lead fields/attribution and are
+visible in the authorized Meta detail drawer. No collection or migration is added.
+Page subscription remains prepared only under the latest request. TEST delivery
+requires explicit Page subscription authorization and recorded synthetic IDs.
+
+## Dashboard-origin receipt-only verification — 2026-12-08
+
+Owner confirms Unpublished app and dashboard-only test webhook delivery restriction.
+META_WEBHOOK_RECEIPT_ONLY=1 is accepted only with verified Preview TEST identity,
+META_EXTERNAL_ENABLED=0, CRM email disabled, and an empty lead-ID allowlist.
+The POST route validates the original-body App Secret signature, accepts only
+bounded Page/leadgen samples, logs a generated receipt ID, UTC timestamp, payload
+SHA-256, byte count and event count, then returns EVENT_RECEIVED. It never logs
+payload values, Page/lead IDs, secrets or contact data, and never reaches the
+inbox/database/Graph/ingestion path. Production and active-ingestion combinations
+fail closed. This mode proves transport of Meta Dashboard samples only; it does
+not establish real leadgen delivery eligibility or real-customer ingestion.
+No valid signature is sent to this hosted receiver by local test scripts before
+owner's Send to My Server action; local unit tests use a synthetic secret only.

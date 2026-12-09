@@ -18,6 +18,7 @@ export type CentralLeadInput = {
   consent: boolean;
   idempotencyKey?: string;
   metaContactDedupe?: boolean;
+  metaPhoneAliases?: string[];
   attribution?: Record<string, unknown>;
   legacyCollection?: string;
   legacyId?: string | number;
@@ -167,7 +168,7 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
           { upsert: true, returnDocument: "after", session },
         );
         const contact = await db.collection("central-leads").findOne({ $or: [
-          { phone: input.phone }, ...(input.email ? [{ email: input.email.toLowerCase() }] : []),
+          { phone: { $in: input.metaPhoneAliases || [input.phone] } }, ...(input.email ? [{ email: input.email.toLowerCase() }] : []),
         ] }, { session, projection: { _id: 1, assignedSalesperson: 1 } });
         if (contact) { result = { id: String(contact._id), duplicate: true, assigned: Boolean(contact.assignedSalesperson) }; return; }
       }
@@ -220,7 +221,7 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
       testHooks.beforeLeadInsert?.();
       await db.collection("central-leads").insertOne({
         _id: leadId,
-        ...Object.fromEntries(Object.entries(input).filter(([key]) => key !== "metaContactDedupe")),
+        ...Object.fromEntries(Object.entries(input).filter(([key]) => key !== "metaContactDedupe" && key !== "metaPhoneAliases")),
         legacyCollection: legacy?.collection ?? input.legacyCollection,
         legacyId: legacyId ? String(legacyId) : input.legacyId,
         idempotencyKey,

@@ -1,0 +1,57 @@
+{
+  "preparationOnly": true,
+  "pageId": "553642847833834",
+  "appId": "1002593132925726",
+  "name": "Omana CRM TEST — Explicit Contact Consent — 20261209",
+  "creation": "Save a separate draft in Meta Business Suite; do not attach an ad or edit an existing form",
+  "questions": [
+    {
+      "type": "FULL_NAME",
+      "key": "full_name"
+    },
+    {
+      "type": "PHONE",
+      "key": "phone_number"
+    },
+    {
+      "type": "EMAIL",
+      "key": "email"
+    },
+    {
+      "type": "CITY",
+      "key": "city"
+    },
+    {
+      "type": "STATE",
+      "key": "state"
+    },
+    {
+      "type": "CUSTOM",
+      "key": "omana_contact_consent_v1",
+      "label": "I agree that Omana Projects may contact me by phone, WhatsApp or email regarding my property enquiry and site visit preferences. My personal information will be handled according to the Omana Projects Privacy Policy.",
+      "options": [
+        {
+          "key": "contact_yes",
+          "value": "Yes, I agree"
+        },
+        {
+          "key": "contact_no",
+          "value": "No, I do not agree"
+        }
+      ]
+    }
+  ],
+  "requiredContactQuestion": true,
+  "preselectedAnswer": null,
+  "privacy_policy": {
+    "url": "https://omanaprojects.com/privacy-policy",
+    "link_text": "Omana Projects Privacy Policy"
+  },
+  "follow_up_action_url": "https://omanaprojects.com/",
+  "disclosureVersion": "omana-meta-enquiry-contact-20261209-v1",
+  "disclosureSha256": "a2a12b1a330155b2c8570c3c263ea31eb1389f2430f633d87dbdcfabeffa5e47",
+  "newFormId": null,
+  "actualSheetColumn": null,
+  "mappingVerified": false,
+  "polling": "OFF"
+}

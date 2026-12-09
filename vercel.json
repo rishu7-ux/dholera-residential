@@ -8,6 +8,10 @@
     {
       "path": "/api/crm/broker-retention",
       "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/meta/worker",
+      "schedule": "*/5 * * * *"
     }
   ]
 }
