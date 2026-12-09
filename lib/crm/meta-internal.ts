@@ -1,3 +1,5 @@
+import {normalizeMetaPhone,metaPhoneAliases} from './meta-normalize';
+import {metaLeadAllowedInEnvironment} from './meta-test-scope';
 import mongoose from 'mongoose';
 import connectDB from '../mongodb';
 import {ingestCentralLead} from './ingest';
@@ -9,9 +11,9 @@ export async function ingestInternalMetaLead(input:InternalMetaLead){
 }
 /** Shared ingestion; callers must authenticate their trusted source before invoking. */
 export async function ingestVerifiedMetaLead(input:InternalMetaLead){
- validateInternalMetaLead(input);await connectDB();const db=mongoose.connection.db;if(!db)throw Error('CRM database unavailable');
- const phone=input.phone.replace(/\D/g,'');const email=input.email?.trim().toLowerCase();
- const duplicate=await db.collection('central-leads').findOne({$or:[{idempotencyKey:metaKey(input.externalLeadId)},{phone:{$in:[phone,input.phone]}},...(email?[{email}]:[])]},{projection:{_id:1}});
+ validateInternalMetaLead(input);if(!metaLeadAllowedInEnvironment(input.externalLeadId,process.env))throw Error('Lead not approved for synthetic TEST');await connectDB();const db=mongoose.connection.db;if(!db)throw Error('CRM database unavailable');
+ const phone=normalizeMetaPhone(input.phone);const email=input.email?.trim().toLowerCase();
+ const duplicate=await db.collection('central-leads').findOne({$or:[{idempotencyKey:metaKey(input.externalLeadId)},{phone:{$in:metaPhoneAliases(phone)}},...(email?[{email}]:[])]},{projection:{_id:1}});
  if(duplicate)return{id:String(duplicate._id),duplicate:true,assigned:false};
- return ingestCentralLead({name:input.name.trim(),phone,email,website:'omana-projects',leadType:'meta-ads',source:'Meta Ads',project:input.project,consent:true,metaContactDedupe:true,idempotencyKey:metaKey(input.externalLeadId),attribution:{provider:'meta',externalLeadId:input.externalLeadId,campaignId:input.campaignId,campaignName:input.campaignName,adSetName:input.adSetName,adName:input.adName}});
+ return ingestCentralLead({name:input.name.trim(),phone,email,website:'omana-projects',leadType:'meta-ads',source:'Meta Ads',project:input.project,budget:input.plotBudget,message:input.visitPreference?`Visit preference: ${input.visitPreference}`:undefined,consent:true,metaContactDedupe:true,metaPhoneAliases:metaPhoneAliases(phone),idempotencyKey:metaKey(input.externalLeadId),attribution:{provider:'meta',ingestionChannel:input.ingestionChannel,adId:input.adId,adSetId:input.adSetId,formName:input.formName,platform:input.platform,isOrganic:input.isOrganic,providerCreatedAt:input.providerCreatedAt,consentEvidence:input.consentEvidence,formId:input.formId,city:input.city,state:input.state,plotBudget:input.plotBudget,visitPreference:input.visitPreference,externalLeadId:input.externalLeadId,campaignId:input.campaignId,campaignName:input.campaignName,adSetName:input.adSetName,adName:input.adName}});
 }
