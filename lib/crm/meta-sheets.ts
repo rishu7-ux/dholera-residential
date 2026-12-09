@@ -1,3 +1,4 @@
+import {exportedQuestionConsent} from './meta-sheets-consent';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {resolveNoidaStagingMongoUri} from '../noida-staging-runtime';
 import {normalizeMetaId,normalizeMetaPhone} from './meta-normalize';
@@ -26,7 +27,7 @@ export function sheetsLead(payload:unknown,env:Env,now=Date.now()):InternalMetaL
  if(!(env.META_SHEETS_TEST_LEAD_IDS||'').split(',').includes(id))throw new MetaSheetsError('SYNTHETIC_ID_NOT_APPROVED',403);
  const cutoff=Date.parse(env.META_SHEETS_NOT_BEFORE||''),created=typeof row.created_time==='string'?Date.parse(row.created_time):NaN;
  if(!Number.isFinite(cutoff)||!Number.isFinite(created)||created<cutoff||created>now+300000)throw new MetaSheetsError('OUTSIDE_APPROVED_TIME_WINDOW');
- let evidence;try{evidence=metaConsentEvidence(formId,value?.custom_disclaimer_responses,env.META_FORM_CONSENT_POLICIES,new Date(created).toISOString())}catch{throw new MetaSheetsError('CONSENT_EVIDENCE_REQUIRED')}
+ let evidence;try{evidence=exportedQuestionConsent(formId,row,env.META_SHEETS_QUESTION_CONSENT_POLICIES,new Date(created).toISOString())??metaConsentEvidence(formId,value?.custom_disclaimer_responses,env.META_FORM_CONSENT_POLICIES,new Date(created).toISOString())}catch{throw new MetaSheetsError('CONSENT_EVIDENCE_REQUIRED')}
  function text(key:string){const v=row![key];if(v===undefined||v==='')return undefined;if(typeof v!=='string'||v.length>180)throw new MetaSheetsError('INVALID_FIELD');return v.trim()||undefined}
  function optionalId(key:string){const v=text(key);if(!v)return undefined;try{return normalizeMetaId(v)}catch{throw new MetaSheetsError('INVALID_ATTRIBUTION_ID')}}
  const lead:InternalMetaLead={externalLeadId:id,formId,name:text('full_name')||'',phone,email:text('email'),city:text('city'),state:text('state'),campaignId:optionalId('campaign_id'),campaignName:text('campaign_name'),adSetId:optionalId('adset_id'),adSetName:text('adset_name'),adId:optionalId('ad_id'),adName:text('ad_name'),formName:text('form_name'),platform:text('platform'),providerCreatedAt:new Date(created).toISOString(),ingestionChannel:'google-sheets',consent:true,consentEvidence:evidence};

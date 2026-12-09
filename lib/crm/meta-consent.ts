@@ -4,7 +4,8 @@ export type MetaConsentEvidence = {
  formId: string;
  disclosureVersion: string;
  privacyPolicyUrl: string;
- basis: 'provider-checkbox-response';
+ basis: 'provider-checkbox-response' | 'exported-contact-question';
+ question?: {fieldKey:string;answer:string;affirmativeAnswer:string;disclosureSha256:string};
  responses: {checkboxKey: string; checked: boolean}[];
  retrievedAt: string;
  providerCreatedAt?: string;
