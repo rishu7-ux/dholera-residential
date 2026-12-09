@@ -1,3 +1,4 @@
+import {assertProductionSheetsDatabase} from './meta-sheets-production';
 import {normalizeMetaPhone,metaPhoneAliases} from './meta-normalize';
 import {metaLeadAllowedInEnvironment} from './meta-test-scope';
 import mongoose from 'mongoose';
@@ -11,7 +12,7 @@ export async function ingestInternalMetaLead(input:InternalMetaLead){
 }
 /** Shared ingestion; callers must authenticate their trusted source before invoking. */
 export async function ingestVerifiedMetaLead(input:InternalMetaLead){
- validateInternalMetaLead(input);if(!metaLeadAllowedInEnvironment(input.externalLeadId,process.env))throw Error('Lead not approved for synthetic TEST');await connectDB();const db=mongoose.connection.db;if(!db)throw Error('CRM database unavailable');
+ validateInternalMetaLead(input);if(!metaLeadAllowedInEnvironment(input.externalLeadId,process.env))throw Error('Lead not approved for synthetic TEST');await connectDB();const db=mongoose.connection.db;if(!db)throw Error('CRM database unavailable');if(input.ingestionChannel==='google-sheets'&&process.env.VERCEL_ENV==='production')assertProductionSheetsDatabase(process.env,db.databaseName);
  const phone=normalizeMetaPhone(input.phone);const email=input.email?.trim().toLowerCase();
  const duplicate=await db.collection('central-leads').findOne({$or:[{idempotencyKey:metaKey(input.externalLeadId)},{phone:{$in:metaPhoneAliases(phone)}},...(email?[{email}]:[])]},{projection:{_id:1}});
  if(duplicate)return{id:String(duplicate._id),duplicate:true,assigned:false};
