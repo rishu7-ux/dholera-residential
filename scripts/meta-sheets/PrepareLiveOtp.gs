@@ -1,6 +1,6 @@
 /** Preparation only. Run from the bound company spreadsheet after reviewing source. */
 function prepareOmanaLiveOtpScript() {
-  const expectedId = '17_Y88jDXpLsgV-bl99C08ZBqpJEKLlkiTAsw-hSwiCo';
+  const expectedId = '17_Y88jDXpLsgV-bl99C08ZBqpJEKLIkiTAsw-hSwiCo';
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss || ss.getId() !== expectedId) throw new Error('Open the approved LIVE OTP spreadsheet');
   const source = ss.getSheetByName('Sheet1');

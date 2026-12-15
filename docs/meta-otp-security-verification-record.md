@@ -1,0 +1,8 @@
+# Meta OTP security verification record
+
+- Local Apps Script to Keychain HMAC key match: PASS, 2026-12-15T11:39:59Z. The helper's recorded result is `private-key-match-result.json`. The bound spreadsheet identity, stored sheet property, Sheet1 tab ID, and both disabled Apps Script switches were checked by the verifier before the match.
+- Prior staged server HMAC check: PASS, HTTP 200 using the existing Keychain key against restricted deployment `dpl_GxUivxqL9GVe5kZP1MsbGFTgXFa2`. This is the previously recorded result, not a new runtime verification.
+- Prior authenticated, read-only MongoDB runtime identity check: PASS, HTTP 200, for the same staging deployment. The database identity guard and authenticated connection check passed; no business-record writes were performed by the check.
+- The previous challenge deployments were removed after challenge credential exposure, and the exposed project automation bypass was rotated. Automation clients retaining the old bypass require an updated credential. The LIVE domain was confirmed to remain on `dpl_8UDdKpUWyAWqPe3BJvmNcQCUzkFU` at the last check.
+- The Meta-connected sheet ID is `17_Y88jDXpLsgV-bl99C08ZBqpJEKLIkiTAsw-hSwiCo`, as shown by its bound Apps Script and the user's sheet screenshot. Earlier release files incorrectly recorded a lowercase l in place of uppercase I.
+- This closes the security verification only. Legal and per-lead enquiry consent, actual customer-selected answer mapping, historical cutoff approval, final staged release verification, and explicit LIVE activation approval remain open. Polling and automatic assignment remain disabled pending those gates.

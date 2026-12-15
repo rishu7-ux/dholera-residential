@@ -2,7 +2,7 @@
 function verifyOmanaStagedHmac() {
   const p=PropertiesService.getScriptProperties();
   const spreadsheet=SpreadsheetApp.getActiveSpreadsheet();
-  if (!spreadsheet || spreadsheet.getId() !== '17_Y88jDXpLsgV-bl99C08ZBqpJEKLlkiTAsw-hSwiCo') throw new Error('Wrong bound spreadsheet');
+  if (!spreadsheet || spreadsheet.getId() !== '17_Y88jDXpLsgV-bl99C08ZBqpJEKLIkiTAsw-hSwiCo') throw new Error('Wrong bound spreadsheet');
   if (p.getProperty('ENABLED') !== '0' || p.getProperty('PRODUCTION_APPROVED') !== '0') throw new Error('Both activation switches must remain off');
   const endpoint=p.getProperty('META_HMAC_STAGED_URL')||'', nonce=p.getProperty('META_HMAC_CHALLENGE_NONCE')||'', auth=p.getProperty('META_HMAC_CHALLENGE_AUTH')||'', key=p.getProperty('CRM_SHARED_SECRET')||'';
   if (!/^https:\/\/[a-z0-9-]+\.vercel\.app\/api\/internal\/meta-hmac-challenge$/.test(endpoint) || !/^[A-Za-z0-9_-]{43,}$/.test(nonce) || !/^[A-Za-z0-9_-]{43,}$/.test(auth) || !/^[A-Za-z0-9_-]{43,}$/.test(key)) throw new Error('Staged challenge configuration unavailable');

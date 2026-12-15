@@ -1,6 +1,6 @@
 # LIVE OTP pre-activation candidate
 
-Company project approval is not consent evidence, legal clearance, deployment or activation approval. Form `1666272221663594` and its campaign remain untouched. The user-confirmed bound Sheet is `17_Y88jDXpLsgV-bl99C08ZBqpJEKLlkiTAsw-hSwiCo`, `Sheet1`, GID 0. Both Apps Script activation switches were reported OFF and visible polling triggers absent at the last manual check; do not assume their state has remained unchanged.
+Company project approval is not consent evidence, legal clearance, deployment or activation approval. Form `1666272221663594` and its campaign remain untouched. The user-confirmed bound Sheet is `17_Y88jDXpLsgV-bl99C08ZBqpJEKLIkiTAsw-hSwiCo`, `Sheet1`, GID 0. Both Apps Script activation switches were reported OFF and visible polling triggers absent at the last manual check; do not assume their state has remained unchanged.
 
 ## Disabled preparation
 
@@ -12,7 +12,7 @@ Company project approval is not consent evidence, legal clearance, deployment or
 
 ## Authentication and release gates
 
-Use the already prepared dedicated Production HMAC key held privately in Keychain. `CRM_SHARED_SECRET` in this specific bound Apps Script project and server-only `META_SHEETS_SECRET` must be the same dedicated key, distinct from TEST. Do not put credentials in source, Git, URLs, logs or documentation. The earlier reported secret configuration concerned a different bound project: this project's secret presence is unverified. Configure only with explicit authorization, without changing project-wide environment values during preparation. Validate matching keys with an isolated synthetic end-to-end test and confirm actual Production database identity via the existing server guard before staging/activation.
+Use the dedicated Production HMAC key held privately in Keychain. `CRM_SHARED_SECRET` in this bound Apps Script project and server-only `META_SHEETS_SECRET` must match and remain distinct from TEST. Do not put credentials in source, Git, URLs, logs or documentation. The Apps Script-to-Keychain match, earlier staged server-to-Keychain match and authenticated read-only database identity check passed; see `meta-otp-security-verification-record.md`. These are historical results and do not prove that a later deployment or configuration has remained unchanged. Check their continued applicability before release; do not repeat completed checks without a relevant change.
 
 The live OTP form currently provides no approved affirmative contact evidence. The existing `exportedQuestionConsent` guard remains authoritative and fails closed. Company/legal review and an implementable, verified per-lead evidence rule are outstanding; never set `verified:true` or fabricate a Meta answer. Promotional marketing remains separate. Keep `ENABLED=0`, `PRODUCTION_APPROVED=0`, `META_SHEETS_ENABLED=0`, `META_SHEETS_PRODUCTION_ENABLED=0` and automatic broker deletion OFF. Preserve source rows, `lead_status`, existing leads, assignment counters, broker keys/settings, and existing direct Meta integration. No Conversions API events.
 

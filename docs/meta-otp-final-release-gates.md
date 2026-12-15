@@ -1,0 +1,20 @@
+# LIVE OTP form: remaining release gates
+
+Form `1666272221663594` has no verified explicit contact-consent answer. Company project approval and OTP verification are not per-lead consent evidence. Keep the existing ingestion guard fail-closed. Do not automatically assign or contact leads whose evidence is missing, negative, ambiguous, withdrawn, or unverified.
+
+## Evidence and approvals still required
+
+1. Capture the actual customer-visible form wording, privacy notice, submission flow, available communication channels, and version/timestamp for the unchanged LIVE form. Confirm what customers can reasonably understand they are requesting; a link or OTP alone does not prove consent to contact.
+2. Obtain written company and qualified legal approval of the specific lawful basis, enquiry-only purpose, permitted communication channels, applicable notices, opt-out and retention requirements, and any restrictions imposed by Meta and applicable law. Legal review must assess current phased commencement and other applicable requirements. Separate promotional marketing from enquiry handling; no marketing permission is inferred.
+3. Specify and implement a reviewed, auditable per-lead rule that the existing guard can verify. For any affirmative consent relied upon, record the lead/form identifiers, exact displayed wording and notice version, explicit affirmative customer action and its provider/source evidence, timestamp, permitted purpose/channels, and withdrawal or objection state. If another lawful basis is proposed, legal must specify the allowed evidence and operational guard for each lead; company approval alone is insufficient. Preserve proof without exposing customer details in logs. No rule has been approved or enabled yet.
+4. Obtain controlled evidence of actual customer-selected investment budget, visit timing and purchase timing answers and exact exported headers. Review normalization and unknown-value handling; dummy data does not establish answer mappings. Do not import historical or synthetic leads.
+5. Inventory all known diagnostic and historical lead IDs. After final diagnostic submissions, obtain owner approval of a future UTC cutoff. Configure the identical approved value on the Apps Script and server; existing code accepts timestamps equal to the cutoff. Review timezone, retries, duplicates and excluded IDs before activation.
+
+## Release and activation, after separate approval
+
+1. Seal the approved source and verify the current LIVE deployment and healthy rollback; check the corrected spreadsheet ID, form allowlist, database identity, broker settings, automatic broker deletion OFF and dedicated authentication configuration without exposing secrets. Confirm prior verification evidence remains applicable to the exact candidate and configuration.
+2. Complete authorized staged verification with ingestion and assignment OFF. Verify the approved evidence rule, mappings, cutoff, exclusion, duplicate protection and office-scoped Global Round Robin only as affected by the final candidate. Do not use real Production customer records as test data.
+3. Obtain explicit owner approval for the exact deployment and activation. Configure the approved cutoff and allowlist, then enable the server and Apps Script switches and five-minute trigger only as authorized. Check triggers under all relevant owners; timing is approximate. Monitor rejects, duplicates, errors and assignments without logging personal data or secrets.
+4. On a problem, stop the polling trigger and disable both ingestion switches through approved controls, retain source rows and audit/assignment history, and restore the pre-verified rollback deployment if required. Do not reset counters or bulk-delete data.
+
+Official references for legal review: [DPDP Act and commencement notification](https://www.meity.gov.in/static/uploads/2025/11/c56ceae6c383460ca69577428d36828b.pdf) and [DPDP Rules, 2025](https://www.meity.gov.in/documents/act-and-policies/digital-personal-data-protection-rules-2025-gDOxUjMtQWa?pageTitle=Digital-Personal-Data-Protection-Rules-2025). These references are not legal clearance.
