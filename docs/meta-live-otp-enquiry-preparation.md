@@ -11,3 +11,20 @@ The OTP form exposes questions for investment budget, visit timing and purchase 
 A verified per-lead enquiry contact evidence rule, legal/company review, retention/privacy decisions and any required Meta authorizations are outstanding. Existing consent guards remain fail-closed; no customer lead enters CRM or assignment solely based on OTP, form submission, policy approval, or an invented answer. Promotional contact is outside this approval.
 
 Set an approved future cutoff only after all historical leads and synthetic test records, including `1809250236823052`, `1139643312236375`, and `2166519391417411`. IDs are recorded for exclusion, not an implemented denylist. Set approved form scope, HMAC, database identity and five-minute scheduler only after separate explicit authorization and staged verification. Preserve broker settings, original assignments, websites and existing records. Current Production polling and new ingestion are disabled; no Production environment or campaign changes are authorized.
+
+## Candidate field mapping — pending actual Sheet export verification
+
+The following question keys were retrieved from Meta form metadata. They are candidates, not approved Sheet column names. Capture the actual header and answer encodings without copying customer data. Do not allowlist or enable the form until the consent evidence rule and per-form mapping have been reviewed and approved.
+
+| Meta form field | Intended CRM field | Status |
+| --- | --- | --- |
+| `full_name` | Customer name | Existing standard mapping; verify Sheet header. |
+| `phone_number` | Customer phone | Existing phone normalization; verify Sheet header and format. |
+| `email` | Email | Existing standard mapping; verify Sheet header. |
+| `city` | Attribution city | Existing standard mapping; verify Sheet header. |
+| `state` | Attribution state | Existing standard mapping; verify Sheet header. |
+| `what_is_your_property_investment_budget?` | Budget / attribution plotBudget | Candidate only; Sheet mapper does not yet populate this field. |
+| `when_you_will_available_for_office_visit_and_site_visit_` | Visit preference | Candidate only; Sheet mapper does not yet populate this field. |
+| `when_are_you_planning_to_purchase?` | Purchase timing | Candidate only; storage/mapping design is not yet approved. |
+
+All optional answers must remain absent when missing and retain the provider's exact meaning. Existing CRM field names, source records, assignment, common Meta ID deduplication and consent validation must remain unchanged. Do not treat contact details, OTP, a budget answer or this table as consent. The final form-specific mapping requires actual exported header evidence and a separately reviewed implementation with isolated TEST coverage.
