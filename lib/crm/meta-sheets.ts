@@ -1,3 +1,4 @@
+import {isExcludedMetaDiagnosticLead} from './meta-synthetic-exclusions';
 import {productionSheetsReady} from './meta-sheets-production';
 import {exportedQuestionConsent} from './meta-sheets-consent';
 import {createHmac,timingSafeEqual} from 'node:crypto';
@@ -25,6 +26,7 @@ export function sheetsLead(payload:unknown,env:Env,now=Date.now()):InternalMetaL
  const row=value?.row;if(!row||typeof row!=='object'||Array.isArray(row))throw new MetaSheetsError('INVALID_ROW');
  let id:string,formId:string,phone:string;
  try{id=normalizeMetaId(row.id);formId=normalizeMetaId(row.form_id);phone=normalizeMetaPhone(row.phone_number)}catch{throw new MetaSheetsError('INVALID_ID_OR_PHONE')}
+ if(isExcludedMetaDiagnosticLead(id))throw new MetaSheetsError('SYNTHETIC_LEAD_EXCLUDED',403);
  if(!(env.META_SHEETS_APPROVED_FORM_IDS||'').split(',').includes(formId))throw new MetaSheetsError('FORM_NOT_APPROVED',403);
  if(env.VERCEL_ENV!=='production'&&!(env.META_SHEETS_TEST_LEAD_IDS||'').split(',').includes(id))throw new MetaSheetsError('SYNTHETIC_ID_NOT_APPROVED',403);
  if(env.VERCEL_ENV==='production'&&!productionSheetsReady(env,now))throw new MetaSheetsError('PRODUCTION_SCOPE_UNAVAILABLE',503);
