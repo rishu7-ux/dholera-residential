@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { LuHistory, LuX } from "react-icons/lu";
 
 type Change = { field: string; from: string | null; to: string | null };
-type Activity = { id: string; leadId: string; event: string; changes: Change[]; actor: string; role: string; at: string; leadName?: string; project?: string };
+type Activity = { id: string; leadId: string; event: string; changes: Change[]; actor: string; role: string; at: string; leadName?: string; project?: string; contactRequest?: {kind:string;channels:string[]} };
 type Lead = { name: string; phone: string; email: string; project: string; status: string; assignedSalesperson: string; createdAt: string; lastUpdatedAt: string | null; updateCount: number };
 type HistoryPage = { lead: Lead; activities: Activity[]; hasMore: boolean; page: number };
 type RecentPage = { summary: { uniqueLeads: number; updates: number; statusChanges: number; notesUpdates: number }; teams?: { id: string; name: string }[]; staff?: { id: string; name: string }[]; activities: Activity[]; total: number; hasMore: boolean; page: number };
@@ -22,6 +22,29 @@ const text = (value: string | null) => value == null || value === "" ? "—" : v
 const changeText = (change: Change, value: string | null) => ["nextFollowUpAt", "lastContactedAt"].includes(change.field) ? ist(value) :
   change.field === "priority" && value ? priorityNames[value] || value : text(value);
 const preview = (value: string) => value.length > 110 ? `${value.slice(0, 110)}…` : value;
+
+type ContactChannel = 'phone' | 'email' | 'whatsapp';
+function ContactRestrictions({leadId, onRecorded}:{leadId:string;onRecorded:()=>void}) {
+  const [channels,setChannels]=useState<Record<ContactChannel,string>|null>(null);
+  const [selected,setSelected]=useState<ContactChannel[]>([]);
+  const [kind,setKind]=useState<'objection'|'withdrawal'>('objection');
+  const [error,setError]=useState(''); const [message,setMessage]=useState(''); const [saving,setSaving]=useState(false);
+  useEffect(()=>{const c=new AbortController();void fetch(`/api/crm/contact-suppression?leadId=${encodeURIComponent(leadId)}`,{credentials:'same-origin',cache:'no-store',signal:c.signal})
+    .then(async r=>{if(!r.ok)throw Error('Contact restrictions could not be loaded.');return r.json() as Promise<{channels:Record<ContactChannel,string>}>;})
+    .then(r=>setChannels(r.channels)).catch(()=>{if(!c.signal.aborted)setError('Contact restrictions could not be loaded.');});return()=>c.abort();},[leadId]);
+  async function save(){if(saving||!selected.length||!window.confirm('Record this customer request and stop the selected contact channels?'))return;setSaving(true);setError('');setMessage('');
+    try{const r=await fetch('/api/crm/contact-suppression',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({leadId,kind,channels:selected})});
+      if(!r.ok)throw Error('The request could not be recorded. Refresh and try again.');setChannels(current=>current?{...current,...Object.fromEntries(selected.map(c=>[c,'suppressed']))}:current);setSelected([]);setMessage('Customer request recorded. Generic follow-up was cleared.');onRecorded();
+    }catch(e){setError(e instanceof Error?e.message:'The request could not be recorded.');}finally{setSaving(false);}}
+  return <section aria-label="Contact restrictions" className="crm-history-lead"><h3>Contact restrictions</h3>
+    <p>Unknown means permission has not been established. Check the applicable contact rules before contacting the customer.</p>
+    {channels && <><ul>{(['phone','email','whatsapp'] as const).map(c=><li key={c}>{c === 'whatsapp' ? 'WhatsApp' : c[0].toUpperCase()+c.slice(1)}: {channels[c] === 'suppressed' ? 'Do not contact' : 'Not established'}</li>)}</ul>
+      <label>Customer request <select value={kind} onChange={e=>setKind(e.target.value as 'objection'|'withdrawal')} disabled={saving}><option value="objection">Objection</option><option value="withdrawal">Withdrawal</option></select></label>
+      <fieldset disabled={saving}><legend>Channels to stop</legend>{(['phone','email','whatsapp'] as const).map(c=><label key={c}><input type="checkbox" checked={selected.includes(c)} disabled={channels[c]==='suppressed'} onChange={e=>setSelected(current=>e.target.checked?[...current,c]:current.filter(x=>x!==c))} /> {c==='whatsapp'?'WhatsApp':c[0].toUpperCase()+c.slice(1)} </label>)}</fieldset>
+      <button type="button" disabled={saving||!selected.length} onClick={()=>void save()}>{saving?'Recording…':'Record customer request'}</button></>}
+    {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}
+  </section>;
+}
 
 export function LeadHistoryDrawer({ leadId, onClose }: { leadId: string; onClose: () => void }) {
   const [data, setData] = useState<HistoryPage | null>(null);
@@ -59,11 +82,13 @@ export function LeadHistoryDrawer({ leadId, onClose }: { leadId: string; onClose
         <dl><div><dt>Project</dt><dd>{data.lead.project || "—"}</dd></div><div><dt>Current Status</dt><dd><span className={`crm-history-status crm-history-status--${data.lead.status}`}>{priorityNames[data.lead.status] || data.lead.status}</span></dd></div>
           <div><dt>Assigned to</dt><dd>{data.lead.assignedSalesperson}</dd></div><div><dt>Created</dt><dd>{ist(data.lead.createdAt)}</dd></div>
           <div><dt>Last updated</dt><dd>{ist(data.lead.lastUpdatedAt)}</dd></div><div><dt>Recorded updates</dt><dd>{data.lead.updateCount}</dd></div></dl></div>
+        <ContactRestrictions leadId={leadId} onRecorded={()=>{setPage(1);setRetry(x=>x+1);}} />
         <h3 className="crm-history-timeline-title">Activity Timeline</h3>
         <ol className="crm-history-timeline">{activities.map((activity) => <li key={activity.id}>
           <span className="crm-history-timeline__icon"><LuHistory /></span><div className="crm-history-timeline__content">
             <strong>{activity.event.replaceAll("-", " ")}</strong><time dateTime={activity.at}>{ist(activity.at)}</time>
             <p>{activity.actor} · {activity.role.replaceAll("-", " ")}</p>
+            {activity.contactRequest && <p>{activity.contactRequest.kind}: {activity.contactRequest.channels.join(', ')}</p>}
             {activity.changes.map((change, index) => <div className="crm-history-change" key={`${change.field}-${index}`}>
               <b>{labels[change.field] || change.field}</b><span>{changeText(change, change.from)} → {changeText(change, change.to)}</span>
             </div>)}

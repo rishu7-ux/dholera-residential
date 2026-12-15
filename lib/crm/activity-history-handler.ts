@@ -49,6 +49,7 @@ function activityRow(row: Record<string, unknown>, people: Map<string, { name: s
   const details = row.details && typeof row.details === "object" ? row.details as Record<string, unknown> : {};
   const actor = people.get(id(row.actor));
   return { id: id(row._id), leadId: id(row.lead), event: String(row.event || "Activity"),
+    ...(row.event === "contact-suppressed" ? {contactRequest:{kind:['objection','withdrawal'].includes(String(details.kind)) ? String(details.kind) : 'request',channels:Array.isArray(details.channels) ? details.channels.filter((c:unknown) => ['phone','email','whatsapp'].includes(String(c))) : []}} : {}),
     changes: activityChanges(row).map((change) => change.field === "assignedSalesperson"
       ? { ...change, from: change.from ? people.get(change.from)?.name || `User ${change.from}` : null,
         to: change.to ? people.get(change.to)?.name || `User ${change.to}` : null } : change),
