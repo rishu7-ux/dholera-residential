@@ -1,0 +1,30 @@
+{
+  "status": "PREPARATION_ONLY_NOT_APPROVED_FOR_ACTIVATION",
+  "spreadsheetId": "17_Y88jDXpLsgV-bl99C08ZBqpJEKLlkiTAsw-hSwiCo",
+  "sourceTab": "Sheet1",
+  "sourceTabId": 0,
+  "formId": "1666272221663594",
+  "scriptProperties": {
+    "ENABLED": "0",
+    "PRODUCTION_APPROVED": "0",
+    "CRM_ENDPOINT": "https://dholeraresidentialplot.com/api/meta/sheets",
+    "CRM_SHARED_SECRET": null,
+    "APPROVED_FORM_IDS": null,
+    "NOT_BEFORE": null
+  },
+  "serverEnvironment": {
+    "META_SHEETS_ENABLED": "0",
+    "META_SHEETS_PRODUCTION_ENABLED": "0",
+    "META_SHEETS_SECRET": null,
+    "META_SHEETS_APPROVED_FORM_IDS": null,
+    "META_SHEETS_NOT_BEFORE": null,
+    "META_SHEETS_PRODUCTION_DB_IDENTITY_SHA256": null,
+    "META_SHEETS_QUESTION_CONSENT_POLICIES": null
+  },
+  "knownSyntheticLeadIds": ["1809250236823052", "1139643312236375", "2166519391417411", "2106897863158605"],
+  "cutoffPolicy": "Select a future UTC instant after all historical and diagnostic submissions; configure the identical canonical timestamp at both ends only after approval.",
+  "scheduleMinutes": 5,
+  "triggerInstalled": false,
+  "customMappingApproved": false,
+  "consentEvidenceApproved": false
+}

@@ -1,0 +1,23 @@
+# LIVE OTP pre-activation candidate
+
+Company project approval is not consent evidence, legal clearance, deployment or activation approval. Form `1666272221663594` and its campaign remain untouched. The user-confirmed bound Sheet is `17_Y88jDXpLsgV-bl99C08ZBqpJEKLlkiTAsw-hSwiCo`, `Sheet1`, GID 0. Both Apps Script activation switches were reported OFF and visible polling triggers absent at the last manual check; do not assume their state has remained unchanged.
+
+## Disabled preparation
+
+- `Production.gs` implements `installOmanaProductionPolling` at five-minute intervals, but installs a trigger only when `ENABLED=1` and `PRODUCTION_APPROVED=1`. Do not execute it or create a trigger during preparation. Apps Script schedules are approximate and `getProjectTriggers()` sees only the executing user's triggers; verify trigger ownership separately before activation.
+- `PrepareLiveOtp.gs` checks spreadsheet ID, source tab and GID, then sets both switches to `0`. It is already user-reported PASS; do not repeat its execution. It does not install `Production.gs`, configure the secret, authorize the form or establish server readiness.
+- Keep form allowlists and cutoff unset. After the final historical and test submissions, choose a future UTC cutoff, verify it excludes all historical and synthetic rows, and use the same canonical timestamp in Apps Script `NOT_BEFORE` and server `META_SHEETS_NOT_BEFORE`. Current code accepts events equal to the cutoff; select the timestamp accordingly. Never backfill without separate authorization.
+- Preserve existing metadata-ID and contact deduplication, persistent round robin and known diagnostic-ID rejection. Four known IDs are in the candidate's explicit exclusions; this is not proof that every test record is known. Review all diagnostic IDs and enforce the cutoff as a second boundary.
+- Standard contact headers are user-confirmed; investment budget, visit and purchase columns have candidate keys but actual customer-selected answer values and ingestion mapping remain unverified. Candidate mapping is not connected to ingestion. Do not enable custom mapping or treat dummy data as consent.
+
+## Authentication and release gates
+
+Use the already prepared dedicated Production HMAC key held privately in Keychain. `CRM_SHARED_SECRET` in this specific bound Apps Script project and server-only `META_SHEETS_SECRET` must be the same dedicated key, distinct from TEST. Do not put credentials in source, Git, URLs, logs or documentation. The earlier reported secret configuration concerned a different bound project: this project's secret presence is unverified. Configure only with explicit authorization, without changing project-wide environment values during preparation. Validate matching keys with an isolated synthetic end-to-end test and confirm actual Production database identity via the existing server guard before staging/activation.
+
+The live OTP form currently provides no approved affirmative contact evidence. The existing `exportedQuestionConsent` guard remains authoritative and fails closed. Company/legal review and an implementable, verified per-lead evidence rule are outstanding; never set `verified:true` or fabricate a Meta answer. Promotional marketing remains separate. Keep `ENABLED=0`, `PRODUCTION_APPROVED=0`, `META_SHEETS_ENABLED=0`, `META_SHEETS_PRODUCTION_ENABLED=0` and automatic broker deletion OFF. Preserve source rows, `lead_status`, existing leads, assignment counters, broker keys/settings, and existing direct Meta integration. No Conversions API events.
+
+## Staging and rollback after separate approvals
+
+Reverify current LIVE deployment and healthy rollback immediately before any stage. The last verified LIVE baseline for this work was Broker Edit & Resend commit `aa071bc`, deployment `dpl_8UDdKpUWyAWqPe3BJvmNcQCUzkFU`; its continued health is not asserted by this offline document. Seal the final source, confirm the broker diff and all required identity/configuration gates, then stage without domains only on explicit approval. Conduct read-only hosted checks and separately approved TEST verification before any LIVE promotion or polling authorization.
+
+If activation is ever separately authorized and a problem occurs, use `stopOmanaProductionPolling` under the authorized operator to set `ENABLED=0` and remove that operator's trigger; verify all trigger owners and turn both server ingestion switches OFF through approved change control. Preserve the ledger, source rows, leads and counter; do not reset or bulk-delete. If a deployment regression requires rollback, promote the previously verified healthy deployment through the approved normal process. Record and reconcile queued/retry events before any resumption.
