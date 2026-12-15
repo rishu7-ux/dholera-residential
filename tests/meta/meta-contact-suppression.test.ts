@@ -1,6 +1,7 @@
 import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
-import {applyContactObjection, mayContactEnquiry, type ContactSuppression} from '../../lib/crm/meta-contact-suppression';
+import {applyContactObjection, blocksGenericFollowUp, mayContactEnquiry, type ContactSuppression} from '../../lib/crm/meta-contact-suppression';
+import {validateLeadOperationUpdate} from '../../lib/crm/lead-operations';
 
 test('unknown and suppressed channels fail closed', () => {
   const state: ContactSuppression = {phone:'unknown', email:'suppressed', whatsapp:'clear'};
@@ -24,4 +25,13 @@ test('withdrawal is monotonic and invalid or ambiguous events are rejected', () 
   assert.throws(() => applyContactObjection(state, {...event,channels:[]}));
   assert.throws(() => applyContactObjection(state, {...event,actorId:''}));
   assert.throws(() => applyContactObjection(state, {...event,recordedAt:'invalid'}));
+});
+
+test('a suppressed, unknown or malformed channel blocks generic follow-up while legacy leads remain unchanged', () => {
+  assert.equal(blocksGenericFollowUp(undefined), false);
+  assert.equal(blocksGenericFollowUp({phone:'suppressed'}), true);
+  assert.equal(blocksGenericFollowUp({phone:'unknown'}), true);
+  assert.equal(blocksGenericFollowUp({}), true);
+  assert.throws(() => validateLeadOperationUpdate({nextFollowUpAt:'2099-01-01T00:00:00Z'}, {contactSuppression:{phone:'suppressed'}}));
+  assert.doesNotThrow(() => validateLeadOperationUpdate({nextFollowUpAt:null}, {contactSuppression:{phone:'suppressed'}}));
 });

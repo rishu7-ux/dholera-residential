@@ -1,5 +1,6 @@
 import { CRM_LEAD_STATUSES } from "./report-core";
 import { APIError } from "payload";
+import { blocksGenericFollowUp } from "./meta-contact-suppression";
 
 type LeadOperationData = Record<string, unknown>;
 
@@ -14,6 +15,7 @@ export function validateLeadOperationUpdate(data: LeadOperationData, originalDoc
     }
   }
   if (!Object.hasOwn(data, "nextFollowUpAt") || data.nextFollowUpAt == null || data.nextFollowUpAt === "") return;
+  if (blocksGenericFollowUp(originalDoc.contactSuppression)) throw new APIError("Follow-up is blocked by a contact objection or withdrawal", 400);
   const value = data.nextFollowUpAt;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
     throw new APIError("Follow-up must be an ISO date and time with a timezone", 400);

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { blocksGenericFollowUp } from "./meta-contact-suppression";
 
 import { assignmentEmail, assignmentSource, ASSIGNMENT_OUTBOX, crmDashboardURL, queueAssignmentNotification } from "./assignment-notification";
 
@@ -89,10 +90,11 @@ export async function prepareCrmEmailJobs(db: Db, startAt: Date, now = new Date(
     nextFollowUpAt: { $gte: startAt, $lte: new Date(now.getTime() + 24 * HOUR) },
     assignedSalesperson: { $exists: true, $ne: null },
     status: { $nin: ["converted", "lost"] },
-  }).project({ _id: 1, assignedSalesperson: 1, nextFollowUpAt: 1, createdAt: 1 }).sort({ _id: 1 })
+  }).project({ _id: 1, assignedSalesperson: 1, nextFollowUpAt: 1, createdAt: 1, contactSuppression: 1 }).sort({ _id: 1 })
     .limit(MAX_SCAN + 1).toArray();
   if (dueLeads.length > MAX_SCAN) throw new Error("CRM email follow-up scan limit exceeded");
   for (const lead of dueLeads) {
+    if (blocksGenericFollowUp(lead.contactSuppression)) continue;
     const salesperson = objectId(lead.assignedSalesperson);
     const dueAt = date(lead.nextFollowUpAt);
     if (!salesperson || !dueAt) continue;
@@ -211,7 +213,7 @@ export async function dispatchOneCrmEmailJob(
       };
     } else {
       const [lead, salesperson] = await Promise.all([
-        db.collection("central-leads").findOne({ _id: job.lead }, { projection: { name: 1, phone: 1, email: 1, project: 1, message: 1, website: 1, leadType: 1, source: 1, status: 1, office: 1, team: 1, assignedSalesperson: 1, nextFollowUpAt: 1, assignedAt: 1 } }),
+        db.collection("central-leads").findOne({ _id: job.lead }, { projection: { name: 1, phone: 1, email: 1, project: 1, message: 1, website: 1, leadType: 1, source: 1, status: 1, office: 1, team: 1, assignedSalesperson: 1, nextFollowUpAt: 1, assignedAt: 1, contactSuppression: 1 } }),
         db.collection("users").findOne({ _id: job.salesperson }, { projection: { role: 1, active: 1, office: 1, team: 1, salespersonType: 1, email: 1, name: 1 } }),
       ]);
       const validScope=salesperson?.salespersonType==="individual"
@@ -221,6 +223,7 @@ export async function dispatchOneCrmEmailJob(
         !sameId(lead.assignedSalesperson, job.salesperson) || !validScope || !validEmail(salesperson.email)) return blocked("invalid-current-assignee");
       const dueAt = date(lead.nextFollowUpAt);
       if (job.kind === "reminder" || job.kind === "overdue") {
+        if (blocksGenericFollowUp(lead.contactSuppression)) return blocked("contact-suppressed");
         if (!dueAt || !job.dueAt || dueAt.getTime() !== job.dueAt.getTime() ||
           ["converted", "lost"].includes(String(lead.status)) ||
           (job.kind === "reminder" && now.getTime() >= dueAt.getTime()) ||

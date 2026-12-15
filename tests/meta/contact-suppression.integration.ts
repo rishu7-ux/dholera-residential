@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {resolveNoidaStagingMongoUri} from '../../lib/noida-staging-runtime';
+const uri = resolveNoidaStagingMongoUri(process.env);
+assert.ok(uri); const target = new URL(uri);
+assert.equal(target.hostname,'cluster0.zshxfui.mongodb.net');
+assert.equal(target.pathname,'/omana-phase5-crm-stage-20261017a');
+const {getPayload} = await import('payload');
+const {default:config} = await import('../../payload.config');
+const payload = await getPayload({config});
+const conn = payload.db.connection; const db = conn?.db; assert.ok(db); assert.ok(conn); assert.equal(db.databaseName,'omana-phase5-crm-stage-20261017a');
+const objectId=(id?:string)=>new conn.base.Types.ObjectId(id);
+const {POST,GET} = await import('../../app/api/crm/contact-suppression/route');
+const marker='suppression-'+randomUUID(), password=randomBytes(32).toString('base64url');
+const users:string[]=[], leadIds:ReturnType<typeof objectId>[]=[];
+try {
+ const admin = await payload.create({collection:'users',overrideAccess:true,data:{email:marker+'-admin@example.invalid',password,name:marker,role:'super-admin',active:true}}); users.push(String(admin.id));
+ const person = await payload.create({collection:'users',overrideAccess:true,data:{email:marker+'-person@example.invalid',password,name:marker,mobile:'9000000001',role:'salesperson',salespersonType:'individual',reportingManager:admin.id,active:true}}); users.push(String(person.id));
+ const other = await payload.create({collection:'users',overrideAccess:true,data:{email:marker+'-other@example.invalid',password,name:marker,mobile:'9000000002',role:'salesperson',salespersonType:'individual',reportingManager:admin.id,active:true}}); users.push(String(other.id));
+ const adminLogin=await payload.login({collection:'users',data:{email:admin.email,password}}), personLogin=await payload.login({collection:'users',data:{email:person.email,password}}), otherLogin=await payload.login({collection:'users',data:{email:other.email,password}});
+ const id=objectId(); leadIds.push(id);
+ await db.collection('central-leads').insertOne({_id:id,name:marker,phone:'9999999999',website:'omana-projects',leadType:'manual',source:marker,consent:true,idempotencyKey:marker,assignedSalesperson:objectId(String(person.id)),status:'new',nextFollowUpAt:new Date('2099-01-01'),createdAt:new Date(),updatedAt:new Date()});
+ const endpoint='https://test.invalid/api/crm/contact-suppression';
+ const call=(token:string|undefined,body:unknown,origin='https://test.invalid')=>POST(new Request(endpoint,{method:'POST',headers:{origin,'content-type':'application/json',...(token?{authorization:`JWT ${token}`}:{})},body:JSON.stringify(body)}));
+ const body={leadId:String(id),kind:'withdrawal',channels:['phone','email']};
+ assert.equal((await call(undefined,body)).status,401);
+ assert.equal((await call(personLogin.token,body,'https://attacker.invalid')).status,403);
+ assert.equal((await call(otherLogin.token,body)).status,404);
+ assert.equal((await call(personLogin.token,{...body,channels:['invalid']})).status,400);
+ assert.equal((await call(personLogin.token,body)).status,200);
+ const doc=await db.collection('central-leads').findOne({_id:id}); assert.deepEqual(doc?.contactSuppression,{phone:'suppressed',email:'suppressed'}); assert.equal(doc?.nextFollowUpAt,undefined);
+ const audit=await db.collection('crm-activities').find({lead:id,event:'contact-suppressed'}).toArray(); assert.equal(audit.length,1); assert.deepEqual(audit[0].details.channels,['phone','email']);
+ const read=await GET(new Request(endpoint+'?leadId='+id,{headers:{authorization:`JWT ${adminLogin.token}`}})); assert.equal(read.status,200); assert.deepEqual((await read.json()).channels,{phone:'suppressed',email:'suppressed',whatsapp:'unknown'});
+ console.log('PASS isolated TEST: authentication, same-origin, owner scope, validation, transactional recording, audit and scoped read');
+} finally {
+ await db.collection('crm-activities').deleteMany({lead:{$in:leadIds}});
+ await db.collection('central-leads').deleteMany({_id:{$in:leadIds},idempotencyKey:marker});
+ await db.collection('users').deleteMany({_id:{$in:users.map(id=>objectId(id))},email:{$regex:'^'+marker}});
+ await conn.close();
+}
