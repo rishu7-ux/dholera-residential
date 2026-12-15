@@ -4,9 +4,11 @@ Company-side project approval recorded from the user's instruction on 15 Decembe
 
 Original active form `1666272221663594` remains unchanged; phone OTP is required, but OTP is not contact consent. The intended source is the company Sheet **Omana Meta Leads - LIVE OTP**. Verify its exact spreadsheet ID, connection, access restrictions and `Sheet1`/actual source tab before any configuration. No historical customer rows are to be retrieved or imported.
 
+The user reports that the existing OTP form was connected to this Sheet and a synthetic test lead arrived: native Sheet delivery **PASS (user-reported)**. The exact spreadsheet ID, tab, exported headers, synthetic lead ID and answer values have not been provided or independently verified. Do not confuse this Sheet with the separately connected original Production form's spreadsheet `1YkaUb2Hq_luhvU4axe5r-rCP9p5s9YNQqQWQeb6lP7I`.
+
 The existing validated Sheets, HMAC, cross-path Meta lead ID idempotency, isolated TEST controls and global assignment engine are integrated on this branch based on LIVE `aa071bc`. No new consent basis, form allowlist, Production cutoff, credentials, delivery switches or scheduler is activated. The original form `1210686461616936` and earlier verification remain unchanged.
 
-The OTP form exposes questions for investment budget, visit timing and purchase timeline. Their actual Sheet header/answer representations remain unverified; do not guess mappings or infer contact permission from these fields. The current Sheets mapper does not populate the custom budget, visit or purchase fields. An exact reviewed mapping and targeted isolated tests remain required.
+The user reports synthetic lead `2106897863158605`, created `2026-12-15T03:36:44-05:00`, delivered to the connected Sheet (user-reported PASS). Record it for exclusion; no denylist is activated. The OTP form exposes questions for investment budget, visit timing and purchase timeline. Their actual Sheet header/answer representations remain unverified; do not guess mappings or infer contact permission from these fields. The current Sheets mapper does not populate the custom budget, visit or purchase fields. An exact reviewed mapping and targeted isolated tests remain required.
 
 A verified per-lead enquiry contact evidence rule, legal/company review, retention/privacy decisions and any required Meta authorizations are outstanding. Existing consent guards remain fail-closed; no customer lead enters CRM or assignment solely based on OTP, form submission, policy approval, or an invented answer. Promotional contact is outside this approval.
 
@@ -28,3 +30,5 @@ The following question keys were retrieved from Meta form metadata. They are can
 | `when_are_you_planning_to_purchase?` | Purchase timing | Candidate only; storage/mapping design is not yet approved. |
 
 All optional answers must remain absent when missing and retain the provider's exact meaning. Existing CRM field names, source records, assignment, common Meta ID deduplication and consent validation must remain unchanged. Do not treat contact details, OTP, a budget answer or this table as consent. The final form-specific mapping requires actual exported header evidence and a separately reviewed implementation with isolated TEST coverage.
+
+`lib/crm/meta-otp-candidate-mapping.ts` is an isolated pure candidate mapper with synthetic coverage. It is deliberately not connected to CRM ingestion; actual Sheet headers and answer values remain unverified. The new Sheet ID and source tab are required before preparing its Apps Script helper.
