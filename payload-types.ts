@@ -254,7 +254,9 @@ export interface CrmBroker {
   phone: string;
   office?: (string | null) | CrmOffice;
   team?: (string | null) | CrmTeam;
-  assignedSalesperson: string | User;
+  assignedSalesperson?: (string | null) | User;
+  owner?: (string | null) | User;
+  invitedBy?: (string | null) | User;
   status: 'invited' | 'in-progress' | 'registered' | 'submitted' | 'pending-verification' | 'approved' | 'correction-required' | 'rejected';
   brokerId?: string | null;
   invitationExpiresAt?: string | null;
@@ -1211,6 +1213,8 @@ export interface CrmBrokersSelect<T extends boolean = true> {
   office?: T;
   team?: T;
   assignedSalesperson?: T;
+  owner?: T;
+  invitedBy?: T;
   status?: T;
   brokerId?: T;
   invitationExpiresAt?: T;

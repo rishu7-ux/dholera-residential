@@ -33,6 +33,14 @@ export async function brokerContext(request: Request) {
 }
 export function sameOrigin(request: Request) { return request.headers.get('origin') === new URL(request.url).origin; }
 export const privateHeaders = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
+export async function teamLeaderOwnBrokerAssignment(state: NonNullable<Awaited<ReturnType<typeof brokerContext>>>) {
+  const {actor,db,objectId,payload}=state;
+  if(actor.role!=='team-leader'||actor.active===false||!await assignedTeamScope(actor as Parameters<typeof assignedTeamScope>[0],payload))return null;
+  const office=relationshipId(actor.office),team=relationshipId(actor.team),id=String(actor.id);
+  if(![office,team,id].every(v=>/^[a-f\d]{24}$/i.test(v)))return null;
+  const [o,t]=await Promise.all([db.collection('crm-offices').findOne({_id:objectId(office),active:true}),db.collection('crm-teams').findOne({_id:objectId(team),office:objectId(office),teamLeader:objectId(id),active:true})]);
+  return o&&t?{office:objectId(office),team:objectId(team),assignedSalesperson:null,owner:objectId(id)}:null;
+}
 export async function brokerAssignment(state: NonNullable<Awaited<ReturnType<typeof brokerContext>>>, input: {office?:string; team?:string; assignedSalesperson?:string}) {
   const {actor, db, objectId} = state;
   const admin = isSuperAdmin(actor);

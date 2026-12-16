@@ -21,7 +21,7 @@ export const inviteSchema = z.object({
   name: z.string().trim().min(1).max(120), agencyName: z.string().trim().min(1).max(160),
   email: z.email().max(254).transform(v => v.toLowerCase()),
   phone: z.string().transform(v => v.replace(/\D/g, '')).refine(v => /^(?:91)?\d{10}$/.test(v)).transform(v => v.length === 12 ? v.slice(2) : v),
-  office: z.string().optional(), team: z.string().optional(), assignedSalesperson: z.string().optional(),
+  office: z.string().optional(), team: z.string().optional(), assignedSalesperson: z.string().optional(), ownership: z.enum(['self','salesperson']).optional(),
 }).strict();
 export function documentReleaseGates() {
   // These are deliberate fail-closed release gates, not caller-controlled flags.
