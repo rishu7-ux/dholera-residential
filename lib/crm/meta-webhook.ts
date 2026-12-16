@@ -1,4 +1,6 @@
 import {metaConsentEvidence,type MetaConsentEvidence} from './meta-consent';
+import {exportedQuestionConsent} from './meta-sheets-consent';
+import {otpFormId,verifiedOtpFields} from './meta-otp-candidate-mapping';
 import {metaLeadAllowedInEnvironment} from './meta-test-scope';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import type {InternalMetaLead} from './meta-lead-input';
@@ -19,6 +21,17 @@ export async function retrieveMetaLead(id:string,pageId:string,env:Record<string
  if(lead.id!==id||!Array.isArray(lead.field_data)||!env.META_APPROVED_FORM_IDS?.split(',').map(x=>x.trim()).includes(lead.form_id))throw Error('Meta form is not approved');
  // Form allowlisting requires documented consent review before activation.
  if(env.META_FORM_CONSENT_APPROVED!=='1')throw Error('Meta consent approval missing');
+ if(lead.form_id===otpFormId){
+  const row:Record<string,unknown>={};
+  for(const item of lead.field_data){
+   if(typeof item.name!=='string'||Object.hasOwn(row,item.name)||!Array.isArray(item.values)||item.values.length!==1||typeof item.values[0]!=='string')throw Error('Meta OTP answer unavailable');
+   row[item.name]=item.values[0];
+  }
+  const evidence=exportedQuestionConsent(lead.form_id,row,env.META_SHEETS_QUESTION_CONSENT_POLICIES,lead.created_time||'',env.VERCEL_ENV==='production');
+  if(!evidence)throw Error('Meta OTP consent unavailable');
+  const answers=verifiedOtpFields(lead.form_id,row,env.META_OTP_ANSWER_MAPPING_POLICIES);
+  return {...mapMetaLead(lead,evidence),...answers};
+ }
  const evidence=metaConsentEvidence(lead.form_id,lead.custom_disclaimer_responses,env.META_FORM_CONSENT_POLICIES,lead.created_time);
  return mapMetaLead(lead,evidence);
 }

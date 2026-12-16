@@ -1,6 +1,7 @@
 import {isExcludedMetaDiagnosticLead} from './meta-synthetic-exclusions';
 import {productionSheetsReady} from './meta-sheets-production';
 import {exportedQuestionConsent} from './meta-sheets-consent';
+import {verifiedOtpFields} from './meta-otp-candidate-mapping';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {resolveNoidaStagingMongoUri} from '../noida-staging-runtime';
 import {normalizeMetaId,normalizeMetaPhone} from './meta-normalize';
@@ -33,9 +34,10 @@ export function sheetsLead(payload:unknown,env:Env,now=Date.now()):InternalMetaL
  const cutoff=Date.parse(env.META_SHEETS_NOT_BEFORE||''),created=typeof row.created_time==='string'?Date.parse(row.created_time):NaN;
  if(!Number.isFinite(cutoff)||!Number.isFinite(created)||created<cutoff||created>now+300000)throw new MetaSheetsError('OUTSIDE_APPROVED_TIME_WINDOW');
  let evidence;try{const question=exportedQuestionConsent(formId,row,env.META_SHEETS_QUESTION_CONSENT_POLICIES,new Date(created).toISOString(),env.VERCEL_ENV==='production');if(env.VERCEL_ENV==='production'&&!question)throw Error('Approved form question required');evidence=question??metaConsentEvidence(formId,value?.custom_disclaimer_responses,env.META_FORM_CONSENT_POLICIES,new Date(created).toISOString())}catch{throw new MetaSheetsError('CONSENT_EVIDENCE_REQUIRED')}
+ let otpFields;try{otpFields=verifiedOtpFields(formId,row,env.META_OTP_ANSWER_MAPPING_POLICIES)}catch{throw new MetaSheetsError('FIELD_MAPPING_UNVERIFIED')}
  function text(key:string){const v=row![key];if(v===undefined||v==='')return undefined;if(typeof v!=='string'||v.length>180)throw new MetaSheetsError('INVALID_FIELD');return v.trim()||undefined}
  function optionalId(key:string){const v=text(key);if(!v)return undefined;try{return normalizeMetaId(v)}catch{throw new MetaSheetsError('INVALID_ATTRIBUTION_ID')}}
- const lead:InternalMetaLead={externalLeadId:id,formId,name:text('full_name')||'',phone,email:text('email'),city:text('city'),state:text('state'),campaignId:optionalId('campaign_id'),campaignName:text('campaign_name'),adSetId:optionalId('adset_id'),adSetName:text('adset_name'),adId:optionalId('ad_id'),adName:text('ad_name'),formName:text('form_name'),platform:text('platform'),providerCreatedAt:new Date(created).toISOString(),ingestionChannel:'google-sheets',consent:true,consentEvidence:evidence};
+ const lead:InternalMetaLead={externalLeadId:id,formId,name:text('full_name')||'',phone,email:text('email'),city:text('city'),state:text('state'),campaignId:optionalId('campaign_id'),campaignName:text('campaign_name'),adSetId:optionalId('adset_id'),adSetName:text('adset_name'),adId:optionalId('ad_id'),adName:text('ad_name'),formName:text('form_name'),platform:text('platform'),providerCreatedAt:new Date(created).toISOString(),ingestionChannel:'google-sheets',consent:true,consentEvidence:evidence,...otpFields};
  const organic=text('is_organic');if(organic!==undefined){if(!['true','false','1','0'].includes(organic.toLowerCase()))throw new MetaSheetsError('INVALID_ORGANIC_FLAG');lead.isOrganic=['true','1'].includes(organic.toLowerCase())}
  try{validateInternalMetaLead(lead)}catch{throw new MetaSheetsError('INVALID_CONTACT')}
  return lead;
