@@ -79,8 +79,8 @@ export function LeadHistoryDrawer({ leadId, onClose }: { leadId: string; onClose
   </div>;
 }
 
-export function RecentLeadUpdates({ officeCode, role, personId, onViewHistory }: {
-  officeCode: string; role: "super-admin" | "team-leader" | "salesperson"; personId?: string; onViewHistory: (leadId: string) => void;
+export function RecentLeadUpdates({ officeCode, role, personId, refreshVersion = 0, onViewHistory }: {
+  officeCode: string; role: "super-admin" | "team-leader" | "salesperson"; personId?: string; refreshVersion?: number; onViewHistory: (leadId: string) => void;
 }) {
   const [selectedOffice, setSelectedOffice] = useState(officeCode);
   const [officeOptions,setOfficeOptions]=useState<{code:string;name:string}[]>([]);
@@ -120,6 +120,7 @@ export function RecentLeadUpdates({ officeCode, role, personId, onViewHistory }:
     void fetch(`/api/crm/activity-history?${params}`, { credentials: "same-origin", cache: "no-store", signal: controller.signal })
       .then(async (response) => { if (!response.ok) throw new Error("Recent lead updates could not load."); return response.json() as Promise<RecentPage>; })
       .then((result) => {
+        if (controller.signal.aborted) return;
         setData(result);
         if (result.staff && result.teams) {
           optionsCache.current[selectedOffice] = { staff: result.staff, teams: result.teams };
@@ -129,7 +130,7 @@ export function RecentLeadUpdates({ officeCode, role, personId, onViewHistory }:
       })
       .catch(() => { if (!controller.signal.aborted) setError("Recent lead updates could not load."); });
     return () => controller.abort();
-  }, [selectedOffice, date, actor, type, team, page, officeCode, personId]);
+  }, [selectedOffice, date, actor, type, team, page, officeCode, personId, refreshVersion]);
   return <section className="crm-activity-section" aria-labelledby="crm-activity-heading">
     <div className="crm-section-title"><div><span className="crm-section-title__eyebrow">TEAM ACTIVITY</span><h2 id="crm-activity-heading">Recent Lead Updates</h2></div><span>Actual recorded updates · {date}</span></div>
     <div className="crm-recent-metrics">{[

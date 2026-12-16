@@ -2,7 +2,7 @@
 
 import BrokerManagement from "../brokers/BrokerManagement";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -33,6 +33,7 @@ import type { IconType } from "react-icons";
 import type { ReportPeriod } from "../../lib/crm/report-core";
 import { crmKpiCollectionURL, leadRowsForKpi, type LeadKpiView } from "../../lib/crm/dashboard-kpi";
 import { endCrmSession, isCurrentCrmSession } from "../../lib/crm/dashboard-session";
+import { CrmReportRequestError, readCrmDashboardReport, subscribeCrmDashboardRefresh } from "../../lib/crm/dashboard-refresh";
 import ManualLeadForm from "./ManualLeadForm";
 import { LeadHistoryDrawer, RecentLeadUpdates, ist } from "./CrmActivityViews";
 import "./crm-dashboard.css";
@@ -206,20 +207,7 @@ async function getReport(
   officeCode: string,
   signal: AbortSignal,
 ): Promise<Report> {
-  const response = await fetch(reportURL(filters, officeCode), {
-    credentials: "same-origin",
-    cache: "no-store",
-    signal,
-  });
-  if (!response.ok) {
-    const result = (await response.json().catch(() => ({}))) as {
-      error?: string;
-    };
-    throw new Error(
-      result.error || `Report request failed (${response.status})`,
-    );
-  }
-  return response.json() as Promise<Report>;
+  return readCrmDashboardReport<Report>(reportURL(filters, officeCode), signal);
 }
 
 function formatDate(value?: string) {
@@ -289,6 +277,10 @@ export default function CrmDashboardClient({
   const [savingPriority, setSavingPriority] = useState("");
   const [historyLeadId, setHistoryLeadId] = useState<string | null>(null);
   const [historyResult, setHistoryResult] = useState<{ key: string; counts: Record<string, { count: number; lastAt: string | null }> } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [refreshError, setRefreshError] = useState("");
+  const reportRequestPending = useRef(false);
+  const successfulReportScope = useRef("");
   function refreshLeadRows() {
     setLoading(true);
     setFilters((current) => ({ ...current }));
@@ -311,6 +303,8 @@ export default function CrmDashboardClient({
 
   useEffect(() => {
     const controller = new AbortController();
+    reportRequestPending.current = true;
+    const requestScope = JSON.stringify([filters, role, officeCode, userId]);
     const dailyFilters: Filters = { ...initialFilters, period: "daily",...(officeCode==="individual"?{salesperson:userId}:{}) };
     Promise.all([
       getReport(filters, officeCode, controller.signal),
@@ -333,6 +327,9 @@ export default function CrmDashboardClient({
         setReport(main);
         setTodayReport(daily);
         setReportAsOf(Date.now());
+        successfulReportScope.current = requestScope;
+        setError("");
+        setRefreshError("");
         if (role === "team-leader") {
           const results = rows as PromiseSettledResult<Performance>[];
           setPerformance(
@@ -349,16 +346,30 @@ export default function CrmDashboardClient({
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "The CRM report could not load.",
-          );
+          if (cause instanceof CrmReportRequestError && [401, 403].includes(cause.status)) {
+            successfulReportScope.current = "";
+            setReport(null);
+            setTodayReport(null);
+            setRefreshError("");
+            setError(cause.message);
+          } else if (successfulReportScope.current === requestScope) {
+            setRefreshError("Lead data could not refresh. Showing the last loaded values; refresh will retry automatically.");
+          } else {
+            setError(cause instanceof Error ? cause.message : "The CRM report could not load.");
+          }
           setLoading(false);
         }
-      });
-    return () => controller.abort();
-  }, [filters, role, roster, officeCode, userId]);
+      })
+      .finally(() => { if (!controller.signal.aborted) reportRequestPending.current = false; });
+    return () => { controller.abort(); reportRequestPending.current = false; };
+  }, [filters, role, roster, officeCode, userId, refreshVersion]);
+
+  useEffect(() => subscribeCrmDashboardRefresh(window, document,
+    () => setRefreshVersion((current) => current + 1),
+    () => !reportRequestPending.current && !savingPriority && !loggingOut && brokerView === null && !addLeadOpen &&
+      !document.querySelector('.crm-note--editing, .crm-shell--session-hidden') &&
+      !document.activeElement?.closest('input, textarea, select, [contenteditable="true"]'),
+  ), [savingPriority, loggingOut, brokerView, addLeadOpen]);
 
   // A history restoration must recheck Payload auth before exposing cached CRM data.
   useEffect(() => {
@@ -416,7 +427,7 @@ export default function CrmDashboardClient({
     }).then(async (response) => {
       if (!response.ok) throw new Error("History counts unavailable");
       return response.json() as Promise<{ counts: Record<string, { count: number; lastAt: string | null }> }>;
-    }).then((result) => setHistoryResult({ key: historyKey, counts: result.counts })).catch(() => {});
+    }).then((result) => { if (!controller.signal.aborted) setHistoryResult({ key: historyKey, counts: result.counts }); }).catch(() => {});
     return () => controller.abort();
   }, [historyKey, visibleIds]);
   const title = "Sales Performance Overview";
@@ -783,6 +794,7 @@ export default function CrmDashboardClient({
             </button>
           </form>
 
+          {refreshError && <p className="crm-manual-error" role="status">{refreshError}</p>}
           {loading ? (
             <DashboardSkeleton />
           ) : error ? (
@@ -1190,7 +1202,7 @@ export default function CrmDashboardClient({
                               <option value="eoi-done">EOI Done</option><option value="booking-done">Booking Done</option>
                               <option value="unclassified" disabled>Select Status</option>
                             </select></td>
-                            <td><NoteCell key={`${row[0]}:${row[12]}`} leadId={row[0]} note={row[11] || ""} onSaved={refreshLeadRows} /></td>
+                            <td><NoteCell leadId={row[0]} note={row[11] || ""} onSaved={refreshLeadRows} /></td>
                             <td>{row[8] || "Unassigned"}</td>
                             <td>{historyCountsReady ? ist(historyCounts[row[0]]?.lastAt) : "—"}</td>
                             <td><button type="button" className="crm-history-link crm-history-link--count" onClick={() => setHistoryLeadId(row[0])}>
@@ -1249,7 +1261,7 @@ export default function CrmDashboardClient({
                 </div>
               </section>
 
-              {(role !== "salesperson" || officeCode === "individual") && <RecentLeadUpdates key={`${officeCode}:${userId}`} officeCode={officeCode} role={role} personId={officeCode === "individual" ? userId : undefined} onViewHistory={setHistoryLeadId} />}
+              {(role !== "salesperson" || officeCode === "individual") && <RecentLeadUpdates key={`${officeCode}:${userId}`} officeCode={officeCode} role={role} personId={officeCode === "individual" ? userId : undefined} refreshVersion={reportAsOf} onViewHistory={setHistoryLeadId} />}
 
               {role !== "salesperson" && <section
                 className="crm-reports"
@@ -1308,12 +1320,11 @@ function NoteCell({ leadId, note, onSaved }: { leadId: string; note: string; onS
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState(note);
-  const [displayNote, setDisplayNote] = useState(note);
   const [error, setError] = useState("");
 
   async function save() {
     if (saving) return;
-    if (draft === displayNote) { setEditing(false); return; }
+    if (draft === note) { setEditing(false); return; }
     setSaving(true);
     setError("");
     try {
@@ -1322,7 +1333,6 @@ function NoteCell({ leadId, note, onSaved }: { leadId: string; note: string; onS
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: draft }),
       });
       if (!response.ok) throw new Error("Notes could not be saved for this lead.");
-      setDisplayNote(draft);
       setEditing(false);
       setExpanded(false);
       onSaved();
@@ -1337,18 +1347,18 @@ function NoteCell({ leadId, note, onSaved }: { leadId: string; note: string; onS
     {error && <span className="crm-note__error" role="alert">{error}</span>}
     <div className="crm-note__actions">
       <button type="button" onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save"}</button>
-      <button type="button" onClick={() => { setDraft(displayNote); setError(""); setEditing(false); }} disabled={saving}>Cancel</button>
+      <button type="button" onClick={() => { setDraft(note); setError(""); setEditing(false); }} disabled={saving}>Cancel</button>
     </div>
   </div>;
 
-  const preview = displayNote.slice(0, 100).replace(/\s+\S*$/, "") || displayNote.slice(0, 100);
+  const preview = note.slice(0, 100).replace(/\s+\S*$/, "") || note.slice(0, 100);
   return <div className="crm-note crm-note--display">
     <div className="crm-note__content">
-      {displayNote ? <span>{displayNote.length <= 100 || expanded ? displayNote : `${preview}…`}</span> : <span className="crm-note__empty">No notes</span>}
-      <button type="button" className="crm-note__edit" aria-label={displayNote ? "Edit notes" : "Add notes"}
-        title={displayNote ? "Edit notes" : "Add notes"} onClick={() => { setDraft(displayNote); setError(""); setEditing(true); }}><LuPencil aria-hidden="true" /></button>
+      {note ? <span>{note.length <= 100 || expanded ? note : `${preview}…`}</span> : <span className="crm-note__empty">No notes</span>}
+      <button type="button" className="crm-note__edit" aria-label={note ? "Edit notes" : "Add notes"}
+        title={note ? "Edit notes" : "Add notes"} onClick={() => { setDraft(note); setError(""); setEditing(true); }}><LuPencil aria-hidden="true" /></button>
     </div>
-    {displayNote.length > 100 && <button type="button" className="crm-note__toggle" onClick={() => setExpanded(!expanded)}
+    {note.length > 100 && <button type="button" className="crm-note__toggle" onClick={() => setExpanded(!expanded)}
       aria-expanded={expanded}>{expanded ? "Read less" : "Read more"}</button>}
   </div>;
 }
