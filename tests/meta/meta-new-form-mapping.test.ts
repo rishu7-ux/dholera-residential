@@ -1,11 +1,13 @@
 import {it} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {otpCandidateKeys,otpConsentKey,otpFormId,verifiedOtpFields} from '../../lib/crm/meta-otp-candidate-mapping';
 import {contactNoticeSha256} from '../../lib/crm/meta-sheets-consent';
 import {retrieveMetaLead} from '../../lib/crm/meta-webhook';
 import {sheetsLead} from '../../lib/crm/meta-sheets';
 import {globalRotation} from '../../lib/crm/global-rotation';
 import {metaKey} from '../../lib/crm/meta-lead-input';
+import {productionSheetsReady} from '../../lib/crm/meta-sheets-production';
 
 const created = '2026-12-17T00:00:00Z';
 const id = '999888777666555';
@@ -76,4 +78,18 @@ it('retains stable deduplication and both office turns for this form', () => {
     {id:'a1',officeId:'ahmedabad',officeCode:'ahmedabad',teamId:'ta'},
   ]);
   assert.deepEqual(people.map(person=>person.officeCode),['noida','ahmedabad']);
+});
+
+it('keeps Production Sheets readiness off until both new-form policies are verified', () => {
+  const settings={
+    VERCEL:'1',VERCEL_ENV:'production',VERCEL_PROJECT_ID:'prj_BaMZLgjsftAewYTezNLEV0zG5v7A',
+    VERCEL_DEPLOYMENT_ID:'dpl_Synthetic',MONGODB_URI:'mongodb+srv://synthetic:synthetic@synthetic.invalid/test',
+    META_SHEETS_ENABLED:'1',META_SHEETS_PRODUCTION_ENABLED:'1',META_SHEETS_SECRET:'x'.repeat(43),
+    META_SHEETS_NOT_BEFORE:'2026-01-01T00:00:00.000Z',META_SHEETS_APPROVED_FORM_IDS:otpFormId,
+    META_SHEETS_PRODUCTION_DB_IDENTITY_SHA256:createHash('sha256').update('synthetic.invalid\ntest').digest('hex'),
+    META_SHEETS_QUESTION_CONSENT_POLICIES:consentPolicy,
+  };
+  assert.equal(productionSheetsReady(settings),false);
+  assert.equal(productionSheetsReady({...settings,META_OTP_ANSWER_MAPPING_POLICIES:answerPolicy}),true);
+  assert.equal(productionSheetsReady({...settings,META_OTP_ANSWER_MAPPING_POLICIES:JSON.stringify({[otpFormId]:{verified:false,...answers}})}),false);
 });
