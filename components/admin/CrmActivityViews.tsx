@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LuHistory, LuX } from "react-icons/lu";
+import { readCrmLeadHistory } from "../../lib/crm/dashboard-refresh";
 
 type Change = { field: string; from: string | null; to: string | null };
 type Activity = { id: string; leadId: string; event: string; changes: Change[]; actor: string; role: string; at: string; leadName?: string; project?: string };
@@ -23,7 +24,7 @@ const changeText = (change: Change, value: string | null) => ["nextFollowUpAt", 
   change.field === "priority" && value ? priorityNames[value] || value : text(value);
 const preview = (value: string) => value.length > 110 ? `${value.slice(0, 110)}…` : value;
 
-export function LeadHistoryDrawer({ leadId, onClose }: { leadId: string; onClose: () => void }) {
+export function LeadHistoryDrawer({ leadId, refreshVersion = 0, onClose }: { leadId: string; refreshVersion?: number; onClose: () => void }) {
   const [data, setData] = useState<HistoryPage | null>(null);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [page, setPage] = useState(1);
@@ -32,18 +33,15 @@ export function LeadHistoryDrawer({ leadId, onClose }: { leadId: string; onClose
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/crm/activity-history?mode=history&lead=${encodeURIComponent(leadId)}&page=${page}`, {
-      credentials: "same-origin", cache: "no-store", signal: controller.signal,
-    }).then(async (response) => {
-      if (!response.ok) throw new Error("Lead history could not load.");
-      return response.json() as Promise<HistoryPage>;
-    }).then((result) => {
+    void readCrmLeadHistory<Activity, Lead>(leadId, page, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
       setData(result);
-      setActivities((previous) => page === 1 ? result.activities : [...previous, ...result.activities]);
+      setActivities(result.activities);
+      setError("");
       setLoading(false);
     }).catch(() => { if (!controller.signal.aborted) { setError("Lead history could not load."); setLoading(false); } });
     return () => controller.abort();
-  }, [leadId, page, retry]);
+  }, [leadId, page, retry, refreshVersion]);
   useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", close);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {CrmReportRequestError, readCrmDashboardReport, subscribeCrmDashboardRefresh} from '../../lib/crm/dashboard-refresh';
+import {CrmReportRequestError, readCrmDashboardReport, readCrmLeadHistory, subscribeCrmDashboardRefresh} from '../../lib/crm/dashboard-refresh';
 import {buildCrmReport, type ReportLead} from '../../lib/crm/report-core';
 
 function environment() {
@@ -114,4 +114,33 @@ test('refresh cancellation is propagated so stale responses cannot replace curre
   const controller = new AbortController();controller.abort();
   const fetcher: typeof fetch = async (_input, init) => {init?.signal?.throwIfAborted();return Response.json({});};
   await assert.rejects(readCrmDashboardReport('/api/crm/reports', controller.signal, fetcher), {name:'AbortError'});
+});
+
+test('an open history refresh includes new events and rebuilds loaded pages without duplicates', async () => {
+  let updated = false;
+  const requests: number[] = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = new URL(String(input), 'https://crm.example.invalid');
+    assert.equal(url.searchParams.get('lead'), 'synthetic-lead');
+    assert.equal(init?.credentials, 'same-origin');assert.equal(init?.cache, 'no-store');
+    const page = Number(url.searchParams.get('page'));requests.push(page);
+    return Response.json({lead:{status:updated ? 'junk' : 'warm',updateCount:updated ? 3 : 2},page,hasMore:page < 3,
+      activities:page === 1 ? [{id:updated ? 'new' : 'a'},{id:'b'}] : [{id:'b'},{id:'older'}]});
+  };
+  const signal = new AbortController().signal;
+  const before = await readCrmLeadHistory<{id:string},{status:string;updateCount:number}>('synthetic-lead', 2, signal, fetcher);
+  updated = true;
+  const after = await readCrmLeadHistory<{id:string},{status:string;updateCount:number}>('synthetic-lead', 2, signal, fetcher);
+  assert.equal(before.lead.status, 'warm');assert.equal(after.lead.status, 'junk');
+  assert.equal(after.lead.updateCount, 3);
+  assert.deepEqual(after.activities.map(activity => activity.id), ['new','b','older']);
+  assert.equal(after.page, 2);assert.equal(after.hasMore, true);
+  assert.deepEqual(requests, [1,2,1,2]);
+});
+
+test('history refresh rejects invalid pagination without fetching records', async () => {
+  const fetcher: typeof fetch = async () => {throw new Error('Must not fetch');};
+  for (const page of [0,-1,1.5,NaN]) {
+    await assert.rejects(readCrmLeadHistory('synthetic', page, new AbortController().signal, fetcher), /Invalid history page/);
+  }
 });

@@ -324,6 +324,9 @@ export default function CrmDashboardClient({
     ])
       .then(([main, daily, rows]) => {
         if (controller.signal.aborted) return;
+        // A note may have opened while the read was in flight. Defer applying
+        // this snapshot so a changed filter result cannot remove its draft row.
+        if (successfulReportScope.current === requestScope && document.querySelector('.crm-note--editing')) return;
         setReport(main);
         setTodayReport(daily);
         setReportAsOf(Date.now());
@@ -367,8 +370,7 @@ export default function CrmDashboardClient({
   useEffect(() => subscribeCrmDashboardRefresh(window, document,
     () => setRefreshVersion((current) => current + 1),
     () => !reportRequestPending.current && !savingPriority && !loggingOut && brokerView === null && !addLeadOpen &&
-      !document.querySelector('.crm-note--editing, .crm-shell--session-hidden') &&
-      !document.activeElement?.closest('input, textarea, select, [contenteditable="true"]'),
+      !document.querySelector('.crm-note--editing, .crm-shell--session-hidden'),
   ), [savingPriority, loggingOut, brokerView, addLeadOpen]);
 
   // A history restoration must recheck Payload auth before exposing cached CRM data.
@@ -1310,7 +1312,7 @@ export default function CrmDashboardClient({
           ) : null}
         </main>
       </div>
-      {historyLeadId && <LeadHistoryDrawer key={historyLeadId} leadId={historyLeadId} onClose={() => setHistoryLeadId(null)} />}
+      {historyLeadId && <LeadHistoryDrawer key={historyLeadId} leadId={historyLeadId} refreshVersion={reportAsOf} onClose={() => setHistoryLeadId(null)} />}
     </div>
   );
 }
