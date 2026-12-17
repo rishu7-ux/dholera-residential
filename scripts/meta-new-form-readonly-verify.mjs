@@ -37,11 +37,15 @@ if (!response.ok) throw new Error(`Meta API read failed: HTTP ${response.status}
 const body = await response.json();
 if (!Array.isArray(body.data)) throw new Error('Meta API returned an unexpected response');
 const candidates = body.data.filter(lead => lead?.form_id === formId && lead?.id !== oldDummyId);
+const requestedIngestion = process.argv.find(arg => arg.startsWith('--ingest-unique='));
 if (!candidates.length) {
   console.log(JSON.stringify({ newControlledLead: 'PENDING' }));
   process.exit(0);
 }
-const lead = candidates[0];
+const lead = requestedIngestion
+  ? candidates.find(item => item.id === requestedIngestion.slice('--ingest-unique='.length))
+  : candidates[0];
+if (!lead) throw new Error('Requested controlled lead unavailable');
 const answers = new Map();
 for (const field of lead.field_data ?? []) {
   if (typeof field?.name !== 'string' || !Array.isArray(field.values)) continue;
@@ -168,6 +172,67 @@ if (process.argv.includes('--verify-duplicate')) {
     await mongoose.disconnect();
   }
 }
+let controlledTestIngestion = null;
+if (requestedIngestion) {
+  const expectedLeadId = requestedIngestion.slice('--ingest-unique='.length);
+  if (process.argv.includes('--verify-duplicate') ||
+      !/^\d{1,40}$/.test(expectedLeadId) || lead.id !== expectedLeadId ||
+      !Number.isFinite(Date.parse(lead.created_time)) ||
+      Date.parse(lead.created_time) < Date.parse('2026-12-17T07:04:00.000Z') ||
+      !Object.values(results).every(Boolean) || !Object.values(contact).every(Boolean) ||
+      answers.get(fields.consent)?.[0] !== 'yes,i_agree' ||
+      testCrm.saved || testCrm.contactCollision) {
+    throw new Error('Controlled TEST ingestion preconditions unavailable');
+  }
+  Object.assign(process.env, prepareNoidaLocalStagingEnvironment({
+    NOIDA_LOCAL_STAGING_MODE: '1', MONGODB_URI: testUri.toString(),
+    PAYLOAD_SECRET: randomBytes(48).toString('hex'), NOIDA_SMTP_DELIVERY_ENABLED: '0',
+  }));
+  Object.assign(process.env, {
+    CRM_EMAIL_NOTIFICATIONS_ENABLED: '0', NOIDA_ASSIGNMENT_EMAIL_ENABLED: '0',
+    META_EXTERNAL_ENABLED: '0', META_SHEETS_ENABLED: '0',
+    META_INTERNAL_TEST_INGEST: '1', BROKER_AUTO_DELETE_ENABLED: '0',
+  });
+  const { ingestInternalMetaLead } = await import('../lib/crm/meta-internal.ts');
+  try {
+    await mongoose.connect(testUri.toString(), { autoIndex: false });
+    assert.equal(mongoose.connection.db?.databaseName, 'omana-phase5-crm-stage-20261017a');
+    const db = mongoose.connection.db;
+    assert.ok(db);
+    const settings = await db.collection('crm-assignment-settings').findOne({ key: 'global' },
+      { projection: { mode: 1 } });
+    assert.notEqual(settings?.mode, 'manual', 'TEST automatic assignment is disabled');
+    const offices = await db.collection('crm-offices').find({ active: true },
+      { projection: { _id: 1 } }).toArray();
+    const officeIds = offices.map(office => office._id);
+    const teams = await db.collection('crm-teams').find({ active: true, office: { $in: officeIds } },
+      { projection: { _id: 1, office: 1, salespeople: 1 } }).toArray();
+    const teamById = new Map(teams.map(team => [String(team._id), team]));
+    const eligible = await db.collection('users').find({
+      role: 'salesperson', active: true, eligibleForAssignment: true,
+    }, { projection: { _id: 1, office: 1, team: 1, salespersonType: 1 } }).toArray();
+    assert.ok(eligible.some(person => {
+      if (person.salespersonType === 'individual') return !person.office && !person.team;
+      const team = teamById.get(String(person.team || ''));
+      return officeIds.some(id => String(id) === String(person.office)) &&
+        String(team?.office) === String(person.office) &&
+        Array.isArray(team?.salespeople) &&
+        team.salespeople.some(id => String(id) === String(person._id));
+    }), 'No eligible TEST salesperson for automatic assignment');
+    const result = await ingestInternalMetaLead(mapped);
+    assert.equal(result.duplicate, false);
+    const saved = await db.collection('central-leads').findOne({ idempotencyKey: metaKey(expectedLeadId) },
+      { projection: { _id: 1, office: 1, team: 1, assignedSalesperson: 1 } });
+    assert.ok(saved?.office && saved.team && saved.assignedSalesperson);
+    const assignee = await db.collection('users').findOne({ _id: saved.assignedSalesperson },
+      { projection: { office: 1, team: 1 } });
+    assert.equal(String(assignee?.office), String(saved.office));
+    assert.equal(String(assignee?.team), String(saved.team));
+    controlledTestIngestion = { saved: true, assigned: true, officeAndTeamMatch: true };
+  } finally {
+    await mongoose.disconnect();
+  }
+}
 console.log(JSON.stringify({
   newControlledLead: 'FOUND', reference, candidateCount: candidates.length,
   formIdMatches: lead.form_id === formId,
@@ -178,4 +243,5 @@ console.log(JSON.stringify({
   actualLeadPassesCrmMapper: true,
   testCrm,
   actualDuplicatePathPassed,
+  controlledTestIngestion,
 }));
