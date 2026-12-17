@@ -38,3 +38,12 @@ export function globalRotation(roster: readonly EligibleSalesperson[]): Eligible
   }
   return result;
 }
+
+/** Direct Meta enquiries alternate between eligible office rosters. */
+export function metaOfficeRotation(roster: readonly EligibleSalesperson[]): EligibleSalesperson[] {
+  const offices = roster.filter(person => person.salespersonType !== "individual" &&
+    ["noida", "ahmedabad"].includes(person.officeCode?.trim().toLowerCase() || ""));
+  const codes = new Set(offices.map(person => person.officeCode?.trim().toLowerCase()));
+  if (!codes.has("noida") || !codes.has("ahmedabad")) return [];
+  return globalRotation(offices);
+}

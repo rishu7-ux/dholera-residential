@@ -1,12 +1,14 @@
 import {metaTestReceiptEnabled,acknowledgeMetaTestReceipt} from '../../../../lib/crm/meta-test-receipt';
-import {metaLeadAllowedInEnvironment} from '../../../../lib/crm/meta-test-scope';
+import {admitMetaTestLead} from '../../../../lib/crm/meta-test-scope';
 import {timingSafeEqual} from 'node:crypto';
-import {validMetaSignature} from '../../../../lib/crm/meta-webhook';
-import {metaNotices,enqueueMetaNotices} from '../../../../lib/crm/meta-inbox';
+import {retrieveMetaLead,validMetaSignature} from '../../../../lib/crm/meta-webhook';
+import {metaNotices,enqueueMetaNotices,processMetaInbox} from '../../../../lib/crm/meta-inbox';
+import {ingestVerifiedMetaLead} from '../../../../lib/crm/meta-internal';
 import connectDB from '../../../../lib/mongodb';
 import mongoose from 'mongoose';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
+export const maxDuration=300;
 const reply=(status:number,message:string)=>new Response(message,{status,headers:{'Cache-Control':'no-store'}});
 export async function GET(request:Request){
  if(process.env.META_EXTERNAL_ENABLED!=='1'&&!(process.env.VERCEL_ENV==='preview'&&process.env.META_WEBHOOK_VERIFICATION_ENABLED==='1'))return reply(503,'Meta integration disabled');
@@ -25,10 +27,17 @@ export async function POST(request:Request){
   if(receiptOnly)return acknowledgeMetaTestReceipt(raw,request.headers.get('x-hub-signature-256'),process.env);
   if(!validMetaSignature(raw,request.headers.get('x-hub-signature-256'),process.env.META_APP_SECRET||''))return reply(403,'Signature denied');
   let events;try{events=metaNotices(JSON.parse(raw.toString()),process.env.META_PAGE_ID||'')}catch{return reply(400,'Invalid notification')}
-  events=events.filter(event=>metaLeadAllowedInEnvironment(event.leadId,process.env));
+  const permitted=[];for(const event of events)if(await admitMetaTestLead(event.leadId,process.env))permitted.push(event);
+  events=permitted;
   if(!events.length)return reply(200,'EVENT_RECEIVED');
   await connectDB();const db=mongoose.connection.db;if(!db)throw Error('Database unavailable');
   await enqueueMetaNotices(db,events);
+  if(process.env.VERCEL_ENV==='preview'&&process.env.META_TEST_DYNAMIC_ADMISSION==='1'){
+   const ids=[...new Set(events.map(event=>`${event.pageId}:${event.leadId}`))];
+   await processMetaInbox(db,(id,page)=>retrieveMetaLead(id,page,process.env),ingestVerifiedMetaLead,ids.length,ids);
+   const completed=await db.collection<{_id:string;state:string}>('crm-meta-webhook-inbox').countDocuments({_id:{$in:ids},state:'done'});
+   if(completed!==ids.length)return reply(503,'TEST processing pending; retry required');
+  }
   return reply(200,'EVENT_RECEIVED');
  }catch{return reply(503,'Notification not processed; retry required')}
 }

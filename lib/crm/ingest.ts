@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 
 import connectDB from "../mongodb";
-import { globalRotation } from "./global-rotation";
+import { globalRotation, metaOfficeRotation } from "./global-rotation";
 
 export type CentralLeadInput = {
   name: string;
@@ -19,12 +19,14 @@ export type CentralLeadInput = {
   idempotencyKey?: string;
   metaContactDedupe?: boolean;
   metaPhoneAliases?: string[];
+  assignmentScope?: "meta-offices";
   attribution?: Record<string, unknown>;
   legacyCollection?: string;
   legacyId?: string | number;
 };
 
 const GLOBAL_COUNTER_KEY = "crm-global-equal-distribution-v1";
+const META_OFFICE_COUNTER_KEY = "crm-meta-office-equal-distribution-v1";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const LEGACY_COLLECTIONS: Record<CentralLeadInput["website"], Partial<Record<CentralLeadInput["leadType"], string>>> = {
@@ -195,15 +197,17 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
         return Boolean(office && team && String(team.office)===String(office._id) &&
           Array.isArray(team.salespeople) && team.salespeople.some((id:unknown)=>String(id)===String(person._id)));
       });
-      const rotation=settings?.mode==="manual"?[]:globalRotation(eligible.map(person=>({id:String(person._id),officeId:person.office?String(person.office):undefined,
+      const roster=eligible.map(person=>({id:String(person._id),officeId:person.office?String(person.office):undefined,
         officeCode:officeById.get(String(person.office||""))?.code,salespersonType:person.salespersonType,
-        teamId:person.team?String(person.team):undefined,rotationOrder:person.rotationOrder,email:person.email})));
+        teamId:person.team?String(person.team):undefined,rotationOrder:person.rotationOrder,email:person.email}));
+      const rotation=settings?.mode==="manual"?[]:input.assignmentScope==="meta-offices"?metaOfficeRotation(roster):globalRotation(roster);
+      if(input.assignmentScope==="meta-offices"&&!rotation.length)throw new Error("Meta assignment requires automatic mode and eligible Noida and Ahmedabad office rosters");
       const staffById=new Map(eligible.map(person=>[String(person._id),person]));
       let salesperson: typeof staff[number] | undefined;
       let sequence: number | undefined;
       if (rotation.length > 0) {
         const counter = await db.collection("crm-assignment-counters").findOneAndUpdate(
-          { key: GLOBAL_COUNTER_KEY, office: null },
+          { key: input.assignmentScope==="meta-offices"?META_OFFICE_COUNTER_KEY:GLOBAL_COUNTER_KEY, office: null },
           { $inc: { sequence: 1 }, $setOnInsert: { createdAt: new Date() }, $set: { updatedAt: new Date() } },
           { upsert: true, returnDocument: "after", session },
         );
@@ -221,7 +225,7 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
       testHooks.beforeLeadInsert?.();
       await db.collection("central-leads").insertOne({
         _id: leadId,
-        ...Object.fromEntries(Object.entries(input).filter(([key]) => key !== "metaContactDedupe" && key !== "metaPhoneAliases")),
+        ...Object.fromEntries(Object.entries(input).filter(([key]) => key !== "metaContactDedupe" && key !== "metaPhoneAliases" && key !== "assignmentScope")),
         legacyCollection: legacy?.collection ?? input.legacyCollection,
         legacyId: legacyId ? String(legacyId) : input.legacyId,
         idempotencyKey,
