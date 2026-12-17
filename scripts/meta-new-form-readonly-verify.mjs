@@ -273,15 +273,17 @@ if (requestedSavedDuplicate) {
     assert.ok(db);
     const key = metaKey(lead.id);
     const existing = await db.collection('central-leads').findOne({ idempotencyKey: key },
-      { projection: { _id: 1, updatedAt: 1, assignedSalesperson: 1 } });
+      { projection: { _id: 1, updatedAt: 1, assignedSalesperson: 1, office: 1 } });
     assert.ok(existing?.assignedSalesperson);
+    const counterKey = existing.office
+      ? 'crm-meta-office-equal-distribution-v1' : 'crm-global-equal-distribution-v1';
     const before = await db.collection('crm-assignment-counters').findOne(
-      { key: 'crm-global-equal-distribution-v1' }, { projection: { sequence: 1 } });
+      { key: counterKey }, { projection: { sequence: 1 } });
     const duplicate = await ingestInternalMetaLead(mapped);
     assert.equal(duplicate.duplicate, true);
     assert.equal(duplicate.id, String(existing._id));
     const after = await db.collection('crm-assignment-counters').findOne(
-      { key: 'crm-global-equal-distribution-v1' }, { projection: { sequence: 1 } });
+      { key: counterKey }, { projection: { sequence: 1 } });
     assert.equal(after?.sequence, before?.sequence);
     const unchanged = await db.collection('central-leads').findOne({ _id: existing._id },
       { projection: { updatedAt: 1, assignedSalesperson: 1 } });
@@ -350,14 +352,12 @@ if (requestedIngestion) {
     const officeAndTeamMatch = !!saved.office && !!saved.team &&
       String(assignee?.office) === String(saved.office) &&
       String(assignee?.team) === String(saved.team);
-    const individualMatch = assignee?.salespersonType === 'individual' &&
-      !saved.office && !saved.team && !assignee.office && !assignee.team;
-    assert.ok(officeAndTeamMatch || individualMatch);
+    assert.ok(officeAndTeamMatch, 'Direct Meta TEST lead must have a matching office and team');
     assert.equal(await db.collection('crm-activities').countDocuments({
       lead: saved._id, event: 'assigned', 'details.mode': 'automatic-round-robin',
     }), 1);
     controlledTestIngestion = { saved: true, assigned: true,
-      assignmentKind: individualMatch ? 'individual' : 'office', officeAndTeamMatch };
+      assignmentKind: 'office', officeAndTeamMatch };
   } finally {
     await mongoose.disconnect();
   }
