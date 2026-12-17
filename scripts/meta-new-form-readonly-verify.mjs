@@ -1,11 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { retrieveMetaLead } from '../lib/crm/meta-webhook.ts';
 import { contactNoticeSha256 } from '../lib/crm/meta-sheets-consent.ts';
 import { otpOptionLabels } from '../lib/crm/meta-otp-candidate-mapping.ts';
 import { metaKey } from '../lib/crm/meta-lead-input.ts';
+import { metaPhoneAliases } from '../lib/crm/meta-normalize.ts';
 import { MongoClient } from 'mongodb';
+import mongoose from 'mongoose';
+import { prepareNoidaLocalStagingEnvironment } from '../lib/noida-staging-runtime.ts';
 
 const formId = '2513709082489017';
 const oldDummyId = '1438057695072232';
@@ -103,6 +106,12 @@ try {
   const inboxCount = await db.collection('crm-meta-webhook-inbox').countDocuments({
     _id: `553642847833834:${lead.id}`,
   });
+  const collisionByPhone = await db.collection('central-leads').countDocuments({
+    idempotencyKey: { $ne: key }, phone: { $in: metaPhoneAliases(mapped.phone) },
+  });
+  const collisionByEmail = mapped.email ? await db.collection('central-leads').countDocuments({
+    idempotencyKey: { $ne: key }, email: mapped.email.toLowerCase(),
+  }) : 0;
   let officeCode = null;
   let assignmentOfficeMatches = false;
   if (stored?.office && stored?.assignedSalesperson) {
@@ -114,9 +123,50 @@ try {
       String(person.team) === String(stored.team);
   }
   testCrm = { saved: count === 1, recordCount: count, webhookInboxCount: inboxCount,
+    contactCollision: collisionByPhone > 0 || collisionByEmail > 0,
+    collisionByPhone: collisionByPhone > 0, collisionByEmail: collisionByEmail > 0,
     officeCode, assigned: !!stored?.assignedSalesperson, assignmentOfficeMatches };
 } finally {
   await client.close();
+}
+let actualDuplicatePathPassed = null;
+if (process.argv.includes('--verify-duplicate')) {
+  if (testCrm.saved || !testCrm.collisionByEmail || testCrm.collisionByPhone) {
+    throw new Error('Controlled duplicate preconditions changed');
+  }
+  Object.assign(process.env, prepareNoidaLocalStagingEnvironment({
+    NOIDA_LOCAL_STAGING_MODE: '1', MONGODB_URI: testUri.toString(),
+    PAYLOAD_SECRET: randomBytes(48).toString('hex'), NOIDA_SMTP_DELIVERY_ENABLED: '0',
+  }));
+  Object.assign(process.env, {
+    CRM_EMAIL_NOTIFICATIONS_ENABLED: '0', META_EXTERNAL_ENABLED: '0', META_SHEETS_ENABLED: '0',
+    META_INTERNAL_TEST_INGEST: '1', BROKER_AUTO_DELETE_ENABLED: '0',
+  });
+  const { ingestInternalMetaLead } = await import('../lib/crm/meta-internal.ts');
+  try {
+    await mongoose.connect(testUri.toString(), { autoIndex: false });
+    const db = mongoose.connection.db;
+    assert.ok(db);
+    assert.equal(db.databaseName, 'omana-phase5-crm-stage-20261017a');
+    const existing = await db.collection('central-leads').findOne({ email: mapped.email.toLowerCase() },
+      { projection: { _id: 1, updatedAt: 1 } });
+    assert.ok(existing);
+    const before = await db.collection('crm-assignment-counters').findOne(
+      { key: 'crm-global-equal-distribution-v1' }, { projection: { sequence: 1 } });
+    const result = await ingestInternalMetaLead(mapped);
+    assert.equal(result.duplicate, true);
+    assert.equal(result.id, String(existing._id));
+    const after = await db.collection('crm-assignment-counters').findOne(
+      { key: 'crm-global-equal-distribution-v1' }, { projection: { sequence: 1 } });
+    assert.equal(after?.sequence, before?.sequence);
+    const unchanged = await db.collection('central-leads').findOne({ _id: existing._id },
+      { projection: { updatedAt: 1 } });
+    assert.equal(unchanged?.updatedAt?.getTime(), existing.updatedAt?.getTime());
+    assert.equal(await db.collection('central-leads').countDocuments({ idempotencyKey: metaKey(String(lead.id)) }), 0);
+    actualDuplicatePathPassed = true;
+  } finally {
+    await mongoose.disconnect();
+  }
 }
 console.log(JSON.stringify({
   newControlledLead: 'FOUND', reference, candidateCount: candidates.length,
@@ -127,4 +177,5 @@ console.log(JSON.stringify({
   explicitYesAnswer: answers.get(fields.consent)?.[0] === 'yes,i_agree',
   actualLeadPassesCrmMapper: true,
   testCrm,
+  actualDuplicatePathPassed,
 }));
