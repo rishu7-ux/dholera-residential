@@ -1,5 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
+import { retrieveMetaLead } from '../lib/crm/meta-webhook.ts';
+import { contactNoticeSha256 } from '../lib/crm/meta-sheets-consent.ts';
+import { otpOptionLabels } from '../lib/crm/meta-otp-candidate-mapping.ts';
+import { metaKey } from '../lib/crm/meta-lead-input.ts';
+import { MongoClient } from 'mongodb';
 
 const formId = '2513709082489017';
 const oldDummyId = '1438057695072232';
@@ -10,10 +16,10 @@ const fields = {
   consent: 'i_agree_that_omana_projects_may_contact_me_by_phone,_whatsapp_or_email_regarding_my_property_enquiry_and_site_visit_preferences._my_personal_information_will_be_handled_according_to_the_omana_projects_privacy_policy.',
 };
 const allowed = {
-  budget: new Set(['₹11–20 Lakhs', '₹20–30 Lakhs', '₹30–50 Lakhs', '₹50 Lakhs+']),
-  visit: new Set(['With in 7 Days', 'With in 10 - 15 Days', 'With in 20 - 30 Days']),
-  purchase: new Set(['With In 15 Days', 'With In 1 Month', 'With In 2 Month']),
-  consent: new Set(['Yes,I Agree', 'No, I Donot Agree']),
+  budget: new Set(['₹11–20_lakhs', '₹20–30_lakhs', '₹30–50_lakhs', '₹50_lakhs+']),
+  visit: new Set(['with_in_7_days_', 'with_in_10_-_15_days', 'with_in_20_-_30_days']),
+  purchase: new Set(['with_in_15_days_', 'with_in_1_month_', 'with_in_2_month_']),
+  consent: new Set(['yes,i_agree', 'no,_i_donot_agree']),
 };
 
 const token = execFileSync('/usr/bin/security', [
@@ -45,9 +51,80 @@ for (const [name, key] of Object.entries(fields)) {
   results[name] = Array.isArray(values) && values.length === 1 && allowed[name].has(values[0]);
 }
 const reference = createHash('sha256').update(String(lead.id)).digest('hex').slice(0, 12);
+const contact = {
+  namePresent: typeof answers.get('full_name')?.[0] === 'string' && !!answers.get('full_name')[0].trim(),
+  phonePresent: typeof answers.get('phone_number')?.[0] === 'string' && !!answers.get('phone_number')[0].trim(),
+  emailPresent: typeof answers.get('email')?.[0] === 'string' && !!answers.get('email')[0].trim(),
+};
+const mapped = await retrieveMetaLead(String(lead.id), '553642847833834', {
+  META_EXTERNAL_ENABLED: '1', META_PAGE_ACCESS_TOKEN: 'in-memory-mapper-test',
+  META_APP_SECRET: 'in-memory-mapper-test', META_PAGE_ID: '553642847833834',
+  META_GRAPH_API_VERSION: 'v27.0', META_APPROVED_FORM_IDS: formId,
+  META_FORM_CONSENT_APPROVED: '1',
+  META_SHEETS_QUESTION_CONSENT_POLICIES: JSON.stringify({ [formId]: {
+    verified: true, column: fields.consent, affirmativeAnswer: 'yes,i_agree',
+    negativeAnswer: 'no,_i_donot_agree', disclosureSha256: contactNoticeSha256,
+    disclosureVersion: 'META-FORM-2513709082489017-2026-12-16-TEST',
+  } }),
+  META_OTP_ANSWER_MAPPING_POLICIES: JSON.stringify({ [formId]: {
+    verified: true,
+    budget: Object.keys(otpOptionLabels.budget),
+    visit: Object.keys(otpOptionLabels.visit),
+    purchase: Object.keys(otpOptionLabels.purchase),
+  } }),
+}, async () => Response.json(lead));
+assert.equal(mapped.name, answers.get('full_name')?.[0]?.trim());
+assert.equal(mapped.phone, answers.get('phone_number')?.[0]?.trim());
+assert.equal(mapped.email, answers.get('email')?.[0]?.trim());
+assert.equal(mapped.plotBudget, otpOptionLabels.budget[answers.get(fields.budget)?.[0]]);
+assert.equal(mapped.visitPreference, otpOptionLabels.visit[answers.get(fields.visit)?.[0]]);
+assert.equal(mapped.purchaseTiming, otpOptionLabels.purchase[answers.get(fields.purchase)?.[0]]);
+assert.equal(mapped.consentEvidence?.question?.answer, 'yes,i_agree');
+const testUri = new URL(execFileSync('/usr/bin/security', [
+  'find-generic-password', '-s', 'noida-crm-test-uri-20261119', '-w',
+], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim());
+testUri.searchParams.set('authSource', 'admin');
+testUri.searchParams.set('tls', 'true');
+testUri.searchParams.set('w', 'majority');
+if (testUri.hostname !== 'cluster0.zshxfui.mongodb.net' ||
+    testUri.pathname !== '/omana-phase5-crm-stage-20261017a' ||
+    decodeURIComponent(testUri.username) !== 'noida_stage_app') {
+  throw new Error('Unverified TEST database identity');
+}
+const client = new MongoClient(testUri.toString());
+let testCrm;
+try {
+  await client.connect();
+  const db = client.db();
+  const key = metaKey(String(lead.id));
+  const count = await db.collection('central-leads').countDocuments({ idempotencyKey: key });
+  const stored = await db.collection('central-leads').findOne({ idempotencyKey: key },
+    { projection: { _id: 1, office: 1, team: 1, assignedSalesperson: 1 } });
+  const inboxCount = await db.collection('crm-meta-webhook-inbox').countDocuments({
+    _id: `553642847833834:${lead.id}`,
+  });
+  let officeCode = null;
+  let assignmentOfficeMatches = false;
+  if (stored?.office && stored?.assignedSalesperson) {
+    const office = await db.collection('crm-offices').findOne({ _id: stored.office }, { projection: { code: 1 } });
+    const person = await db.collection('users').findOne({ _id: stored.assignedSalesperson },
+      { projection: { office: 1, team: 1 } });
+    officeCode = office?.code ?? null;
+    assignmentOfficeMatches = !!person && String(person.office) === String(stored.office) &&
+      String(person.team) === String(stored.team);
+  }
+  testCrm = { saved: count === 1, recordCount: count, webhookInboxCount: inboxCount,
+    officeCode, assigned: !!stored?.assignedSalesperson, assignmentOfficeMatches };
+} finally {
+  await client.close();
+}
 console.log(JSON.stringify({
-  newControlledLead: 'FOUND', reference, formIdMatches: lead.form_id === formId,
+  newControlledLead: 'FOUND', reference, candidateCount: candidates.length,
+  formIdMatches: lead.form_id === formId,
   submittedAtPresent: Number.isFinite(Date.parse(lead.created_time)),
   answerKeysAndValuesMatchMetaOptions: results,
-  explicitYesAnswer: answers.get(fields.consent)?.[0] === 'Yes,I Agree',
+  contactFields: contact,
+  explicitYesAnswer: answers.get(fields.consent)?.[0] === 'yes,i_agree',
+  actualLeadPassesCrmMapper: true,
+  testCrm,
 }));

@@ -6,6 +6,25 @@ export const otpCandidateKeys = {
   visit: 'when_you_will_available_for_office_visit_and_site_visit_',
   purchase: 'when_are_you_planning_to_purchase?',
 } as const;
+/** Exact export keys and display labels returned by the approved Meta form metadata. */
+export const otpOptionLabels: Record<keyof typeof otpCandidateKeys, Record<string, string>> = {
+  budget: {
+    '₹11–20_lakhs': '₹11–20 Lakhs',
+    '₹20–30_lakhs': '₹20–30 Lakhs',
+    '₹30–50_lakhs': '₹30–50 Lakhs',
+    '₹50_lakhs+': '₹50 Lakhs+',
+  },
+  visit: {
+    'with_in_7_days_': 'With in 7 Days',
+    'with_in_10_-_15_days': 'With in 10 - 15 Days',
+    'with_in_20_-_30_days': 'With in 20 - 30 Days',
+  },
+  purchase: {
+    'with_in_15_days_': 'With In 15 Days',
+    'with_in_1_month_': 'With In 1 Month',
+    'with_in_2_month_': 'With In 2 Month',
+  },
+};
 
 export function mapOtpCandidateFields(row: Record<string, unknown>) {
   function value(key: string): string | undefined {
@@ -29,10 +48,10 @@ export function verifiedOtpFields(formId: string, row: Record<string, unknown>, 
   const policy = policies?.[formId] as {verified?: unknown; budget?: unknown; visit?: unknown; purchase?: unknown} | undefined;
   if (!policy || policy.verified !== true) throw Error('OTP answer mapping unverified');
   const answer = (name: keyof typeof otpCandidateKeys, allowed: unknown) => {
-    if (!Array.isArray(allowed) || !allowed.length || allowed.length > 30 || allowed.some(value => typeof value !== 'string' || !value.trim() || value.length > 180 || /^(?:dummy|test|synthetic)/i.test(value))) throw Error('OTP answer mapping invalid');
+    if (!Array.isArray(allowed) || !allowed.length || allowed.length > 30 || allowed.some(value => typeof value !== 'string' || !Object.hasOwn(otpOptionLabels[name], value))) throw Error('OTP answer mapping invalid');
     const value = row[otpCandidateKeys[name]];
     if (typeof value !== 'string' || !allowed.includes(value) || value.length > 180) throw Error('OTP answer not verified');
-    return value;
+    return otpOptionLabels[name][value];
   };
   return {plotBudget: answer('budget', policy.budget), visitPreference: answer('visit', policy.visit), purchaseTiming: answer('purchase', policy.purchase)};
 }

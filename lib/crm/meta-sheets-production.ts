@@ -20,7 +20,7 @@ export function productionSheetsReady(env:Env,now=Date.now()){
   if(ids.includes(otpFormId)){
    const consent=policies[otpFormId];
    const fields=JSON.parse(env.META_OTP_ANSWER_MAPPING_POLICIES||'{}')[otpFormId];
-   if(consent.column!==otpConsentKey||consent.affirmativeAnswer!=='Yes,I Agree'||fields?.verified!==true)return false;
+   if(consent.column!==otpConsentKey||consent.affirmativeAnswer!=='yes,i_agree'||fields?.verified!==true)return false;
   }
  }catch{return false}
  return true;

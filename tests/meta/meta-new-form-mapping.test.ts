@@ -1,7 +1,7 @@
 import {it} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {otpCandidateKeys,otpConsentKey,otpFormId,verifiedOtpFields} from '../../lib/crm/meta-otp-candidate-mapping';
+import {otpCandidateKeys,otpConsentKey,otpFormId,otpOptionLabels,verifiedOtpFields} from '../../lib/crm/meta-otp-candidate-mapping';
 import {contactNoticeSha256} from '../../lib/crm/meta-sheets-consent';
 import {retrieveMetaLead} from '../../lib/crm/meta-webhook';
 import {sheetsLead} from '../../lib/crm/meta-sheets';
@@ -11,15 +11,19 @@ import {productionSheetsReady} from '../../lib/crm/meta-sheets-production';
 
 const created = '2026-12-17T00:00:00Z';
 const id = '999888777666555';
-const answers = {budget: ['BUDGET_DIAGNOSTIC'], visit: ['VISIT_DIAGNOSTIC'], purchase: ['PURCHASE_DIAGNOSTIC']};
+const answers = {
+  budget: Object.keys(otpOptionLabels.budget),
+  visit: Object.keys(otpOptionLabels.visit),
+  purchase: Object.keys(otpOptionLabels.purchase),
+};
 const answerPolicy = JSON.stringify({[otpFormId]: {verified: true, ...answers}});
 const consentPolicy = JSON.stringify({[otpFormId]: {
-  verified: true, column: otpConsentKey, affirmativeAnswer: 'Yes,I Agree', negativeAnswer: 'No, I Donot Agree',
+  verified: true, column: otpConsentKey, affirmativeAnswer: 'yes,i_agree', negativeAnswer: 'no,_i_donot_agree',
   disclosureVersion: 'SYNTHETIC_DIAGNOSTIC_ONLY', disclosureSha256: contactNoticeSha256,
 }});
 const row = {
   id, form_id: otpFormId, created_time: created, full_name: 'Synthetic Diagnostic', phone_number: '9876543210',
-  [otpConsentKey]: 'Yes,I Agree', [otpCandidateKeys.budget]: answers.budget[0],
+  [otpConsentKey]: 'yes,i_agree', [otpCandidateKeys.budget]: answers.budget[0],
   [otpCandidateKeys.visit]: answers.visit[0], [otpCandidateKeys.purchase]: answers.purchase[0],
 };
 const env = {
@@ -39,15 +43,15 @@ const fetchLead = (source: Record<string, unknown>): typeof fetch => async () =>
 it('maps the new form only with exact, verified consent and three selected answers', async () => {
   const lead = await retrieveMetaLead(id, '456', env, fetchLead(row));
   assert.equal(lead.consentEvidence?.basis, 'exported-contact-question');
-  assert.equal(lead.consentEvidence?.question?.answer, 'Yes,I Agree');
-  assert.equal(lead.plotBudget, answers.budget[0]);
-  assert.equal(lead.visitPreference, answers.visit[0]);
-  assert.equal(lead.purchaseTiming, answers.purchase[0]);
+  assert.equal(lead.consentEvidence?.question?.answer, 'yes,i_agree');
+  assert.equal(lead.plotBudget, otpOptionLabels.budget[answers.budget[0]]);
+  assert.equal(lead.visitPreference, otpOptionLabels.visit[answers.visit[0]]);
+  assert.equal(lead.purchaseTiming, otpOptionLabels.purchase[answers.purchase[0]]);
   assert.equal(lead.consent, true);
 });
 
 it('rejects No and missing consent separately, even with legacy checkbox evidence', async () => {
-  await assert.rejects(() => retrieveMetaLead(id, '456', env, fetchLead({...row,[otpConsentKey]:'No, I Donot Agree'})));
+  await assert.rejects(() => retrieveMetaLead(id, '456', env, fetchLead({...row,[otpConsentKey]:'no,_i_donot_agree'})));
   const missing = {...row} as Record<string, unknown>; delete missing[otpConsentKey];
   await assert.rejects(() => retrieveMetaLead(id, '456', env, fetchLead(missing)));
 });
@@ -59,13 +63,24 @@ it('keeps new-form field mapping disabled without verified exact answers', async
   await assert.rejects(() => retrieveMetaLead(id,'456',env,fetchLead({...row,[otpCandidateKeys.budget]:'OTHER'})));
 });
 
+it('maps every provider option key to its display label without accepting display text as an export key', () => {
+  for (const [field, key] of Object.entries(otpCandidateKeys) as [keyof typeof otpCandidateKeys, string][]) {
+    const output = {budget: 'plotBudget', visit: 'visitPreference', purchase: 'purchaseTiming'}[field] as
+      'plotBudget' | 'visitPreference' | 'purchaseTiming';
+    for (const [raw, label] of Object.entries(otpOptionLabels[field])) {
+      assert.equal(verifiedOtpFields(otpFormId, {...row, [key]: raw}, answerPolicy)[output], label);
+      if (raw !== label) assert.throws(() => verifiedOtpFields(otpFormId, {...row, [key]: label}, answerPolicy));
+    }
+  }
+});
+
 it('applies the same new-form mapping and consent gate to isolated Sheets input', () => {
   const settings = {...env, META_SHEETS_APPROVED_FORM_IDS:otpFormId,META_SHEETS_TEST_LEAD_IDS:id,META_SHEETS_NOT_BEFORE:'2026-12-16T00:00:00Z'};
   const now = Date.parse('2026-12-18T00:00:00Z');
   const lead = sheetsLead({row},settings,now);
-  assert.equal(lead.purchaseTiming,answers.purchase[0]);
-  assert.equal(lead.consentEvidence?.question?.answer,'Yes,I Agree');
-  assert.throws(() => sheetsLead({row:{...row,[otpConsentKey]:'No, I Donot Agree'}},settings,now),/CONSENT_EVIDENCE_REQUIRED/);
+  assert.equal(lead.purchaseTiming,otpOptionLabels.purchase[answers.purchase[0]]);
+  assert.equal(lead.consentEvidence?.question?.answer,'yes,i_agree');
+  assert.throws(() => sheetsLead({row:{...row,[otpConsentKey]:'no,_i_donot_agree'}},settings,now),/CONSENT_EVIDENCE_REQUIRED/);
   const missing = {...row} as Record<string, unknown>; delete missing[otpConsentKey];
   assert.throws(() => sheetsLead({row:missing},settings,now),/CONSENT_EVIDENCE_REQUIRED/);
 });
