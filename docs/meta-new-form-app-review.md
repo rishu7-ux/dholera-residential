@@ -2,10 +2,12 @@
 
 App: `1002593132925726` (Omana CRM Lead Integration). Page: Omana Properties. Form: `2513709082489017`.
 
+The app is Published with zero dashboard required actions. The Lead Ads permissions are still shown as Ready for testing; publication alone is not Advanced Access approval.
+
 ## Permission request
 
 - Request Advanced Access through App Review for `leads_retrieval` and `pages_manage_ads`, the permissions Meta lists for Production Lead Ads retrieval. Request `pages_manage_metadata` for the Page `leadgen` webhook. Include `pages_show_list`, `pages_read_engagement`, and `ads_management` only where the final token flow and requested ad fields need them. Do not request WhatsApp permissions for this integration.
-- Complete any Meta Business Verification prompted after permission review. Publish the app only after review and the controlled delivery test pass.
+- Complete any Meta Business Verification prompted after permission review. The app is already Published; do not change campaign delivery to prepare this review.
 - Keep the current Page webhook callback and `leadgen` subscription. Do not include the existing Google Sheets or WhatsApp integrations in this review flow.
 
 ## Reviewer instructions to submit privately in Meta
@@ -13,13 +15,20 @@ App: `1002593132925726` (Omana CRM Lead Integration). Page: Omana Properties. Fo
 1. Sign in with the reviewer account or CRM TEST account supplied through Meta's private review fields. No password or token belongs in the repository or recording.
 2. Open Omana Properties' new form `2513709082489017`. Submit a controlled property enquiry using a reviewer-owned contact method, an explicit **Yes** contact answer, and one value each for budget, site visit, and purchase timing. Complete the form's OTP if prompted.
 3. In the isolated TEST CRM, locate the resulting lead by its Meta lead ID. Show the form ID, provider submission timestamp, notice version and URL, exact consent question answer, three selected answers, and permitted enquiry-only contact handling. Hide contact details in the recording.
-4. Show that the Page `leadgen` event reaches the TEST callback and that Graph lead retrieval produces the same Meta lead ID. Show duplicate delivery keeps one lead and does not repeat assignment. Show the No and missing-answer diagnostic cases are rejected without creating a CRM lead.
-5. Show the assigned office and salesperson for two distinct eligible TEST leads, one in Noida and one in Ahmedabad, using the existing Global Round Robin logic. Do not use Production customer records.
+4. Show that the Page `leadgen` event reaches the TEST callback and Graph retrieval produces the same Meta lead ID. The hosted callback is currently receipt-only; demonstrate its signed receipt separately from the guarded local TEST ingestion and do not describe it as automatic webhook-to-CRM processing. Show the saved-lead duplicate check retains one record, its assignee and the rotation counter. Show the No and missing-answer diagnostic cases are rejected without creating a CRM lead.
+5. Demonstrate the actual TEST assignment result. The first controlled lead went to the existing individual salesperson pool, which has no office or team. To demonstrate Noida and Ahmedabad specifically, use two further distinct eligible TEST leads or an approved office-only assignment policy; do not infer an office from the current lead or change the global rotation silently. Do not use Production customer records.
 
-Record the login and each permission-dependent step as Meta requests. Attach the recording and exact reproduction steps within Meta App Review. The recording cannot be completed until the new form delivers a controlled lead and the isolated TEST CRM path is operational.
+Record the login and each permission-dependent step as Meta requests. Attach the recording and exact reproduction steps within Meta App Review. Do not present the demonstration as complete until the hosted TEST webhook-to-CRM path, office-specific assignments where required, and any OTP step have been independently observed.
+
+## Verified controlled TEST evidence — 2026-12-17
+
+- Meta Testing Tool reported Success for a new Preview Form lead. Vercel Preview deployment `dpl_FjwPnHq76mMsFZLAvbS9BDzskJHK` returned HTTP 200 at 08:12:21 UTC; its sanitized runtime receipt reported one leadgen event, valid signature and `receipt-only-no-ingestion` mode.
+- Exact Graph lead retrieval matched the approved form. The actual budget, visit, purchase and explicit Yes values passed the form-specific mapper; the contact had no TEST phone/email collision before ingestion.
+- Guarded local TEST ingestion saved one lead with matching answer and consent evidence. It created one automatic assignment activity, assigned an individual salesperson, and left office/team empty as that pool requires. Exact-ID duplicate verification retained one record and did not advance the rotation counter.
+- No personal data, OTP or access tokens are included here. The Preview Form run did not establish that an OTP challenge was presented or completed.
 
 ## Release gates outside App Review
 
-- Verify the actual exported Yes/No, budget, visit and purchase values before setting form-specific policies to `verified: true`.
-- Verify a real `leadgen` event and isolated TEST ingestion with the new form ID. The current Meta Testing Tool status is pending.
+- The Yes, budget, visit and purchase values are now verified from the controlled Preview Form lead. The negative consent path remains covered by isolated diagnostics; do not infer customer permission from a dummy or missing answer.
+- Hosted TEST webhook-to-CRM processing remains unverified because the callback intentionally runs receipt-only. The local TEST ingestion proves the guarded mapper, storage and assignment path separately.
 - Preserve Production ingestion and polling OFF until App Review, Business Verification, TEST checks, and explicit activation approval are complete.

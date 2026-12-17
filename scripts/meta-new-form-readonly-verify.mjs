@@ -53,14 +53,19 @@ if (!Array.isArray(body.data)) throw new Error('Meta API returned an unexpected 
 const candidates = body.data.filter(lead => lead?.form_id === formId && lead?.id !== oldDummyId);
 const requestedIngestion = process.argv.find(arg => arg.startsWith('--ingest-unique='));
 const requestedInspection = process.argv.find(arg => arg.startsWith('--inspect-lead='));
-if (requestedIngestion && requestedInspection) throw new Error('Select only one lead operation');
+const requestedSavedDuplicate = process.argv.find(arg => arg.startsWith('--verify-saved-duplicate='));
+if ([requestedIngestion, requestedInspection, requestedSavedDuplicate].filter(Boolean).length > 1) {
+  throw new Error('Select only one lead operation');
+}
 if (!candidates.length) {
   console.log(JSON.stringify({ newControlledLead: 'PENDING' }));
   process.exit(0);
 }
 const requestedLeadId = requestedIngestion?.slice('--ingest-unique='.length) ||
-  requestedInspection?.slice('--inspect-lead='.length);
-if ((requestedIngestion || requestedInspection) && !/^\d{1,40}$/.test(requestedLeadId || '')) {
+  requestedInspection?.slice('--inspect-lead='.length) ||
+  requestedSavedDuplicate?.slice('--verify-saved-duplicate='.length);
+if ((requestedIngestion || requestedInspection || requestedSavedDuplicate) &&
+    !/^\d{1,40}$/.test(requestedLeadId || '')) {
   throw new Error('Invalid lead ID');
 }
 const lead = requestedLeadId
@@ -159,7 +164,8 @@ try {
   const key = metaKey(String(lead.id));
   const count = await db.collection('central-leads').countDocuments({ idempotencyKey: key });
   const stored = await db.collection('central-leads').findOne({ idempotencyKey: key },
-    { projection: { _id: 1, office: 1, team: 1, assignedSalesperson: 1 } });
+    { projection: { _id: 1, office: 1, team: 1, assignedSalesperson: 1,
+      consent: 1, budget: 1, attribution: 1 } });
   const inboxCount = await db.collection('crm-meta-webhook-inbox').countDocuments({
     _id: `553642847833834:${lead.id}`,
   });
@@ -171,6 +177,16 @@ try {
   }) : 0;
   let officeCode = null;
   let assignmentOfficeMatches = false;
+  let assigneeType = null;
+  let automaticAssignmentActivity = false;
+  if (stored?.assignedSalesperson) {
+    const person = await db.collection('users').findOne({ _id: stored.assignedSalesperson },
+      { projection: { salespersonType: 1 } });
+    assigneeType = person?.salespersonType ?? null;
+    automaticAssignmentActivity = await db.collection('crm-activities').countDocuments({
+      lead: stored._id, event: 'assigned', 'details.mode': 'automatic-round-robin',
+    }) === 1;
+  }
   if (stored?.office && stored?.assignedSalesperson) {
     const office = await db.collection('crm-offices').findOne({ _id: stored.office }, { projection: { code: 1 } });
     const person = await db.collection('users').findOne({ _id: stored.assignedSalesperson },
@@ -182,7 +198,16 @@ try {
   testCrm = { saved: count === 1, recordCount: count, webhookInboxCount: inboxCount,
     contactCollision: collisionByPhone > 0 || collisionByEmail > 0,
     collisionByPhone: collisionByPhone > 0, collisionByEmail: collisionByEmail > 0,
-    officeCode, assigned: !!stored?.assignedSalesperson, assignmentOfficeMatches };
+    officeCode, leadOfficePresent: !!stored?.office, leadTeamPresent: !!stored?.team,
+    assigned: !!stored?.assignedSalesperson, assigneeType, automaticAssignmentActivity,
+    savedAnswersMatch: !!stored?.attribution && stored.budget === mapped.plotBudget &&
+      stored.attribution.plotBudget === mapped.plotBudget &&
+      stored.attribution.visitPreference === mapped.visitPreference &&
+      stored.attribution.purchaseTiming === mapped.purchaseTiming,
+    savedConsentEvidenceMatches: stored?.consent === true &&
+      stored?.attribution?.consentEvidence?.formId === formId &&
+      stored.attribution.consentEvidence.question?.answer === 'yes,i_agree',
+    assignmentOfficeMatches };
 } finally {
   await client.close();
 }
@@ -221,6 +246,49 @@ if (process.argv.includes('--verify-duplicate')) {
     assert.equal(unchanged?.updatedAt?.getTime(), existing.updatedAt?.getTime());
     assert.equal(await db.collection('central-leads').countDocuments({ idempotencyKey: metaKey(String(lead.id)) }), 0);
     actualDuplicatePathPassed = true;
+  } finally {
+    await mongoose.disconnect();
+  }
+}
+let savedLeadDuplicatePathPassed = null;
+if (requestedSavedDuplicate) {
+  if (process.argv.includes('--verify-duplicate') || !testCrm.saved || testCrm.recordCount !== 1 ||
+      testCrm.contactCollision || requestedLeadId !== lead.id) {
+    throw new Error('Saved TEST duplicate preconditions unavailable');
+  }
+  Object.assign(process.env, prepareNoidaLocalStagingEnvironment({
+    NOIDA_LOCAL_STAGING_MODE: '1', MONGODB_URI: testUri.toString(),
+    PAYLOAD_SECRET: randomBytes(48).toString('hex'), NOIDA_SMTP_DELIVERY_ENABLED: '0',
+  }));
+  Object.assign(process.env, {
+    CRM_EMAIL_NOTIFICATIONS_ENABLED: '0', NOIDA_ASSIGNMENT_EMAIL_ENABLED: '0',
+    META_EXTERNAL_ENABLED: '0', META_SHEETS_ENABLED: '0',
+    META_INTERNAL_TEST_INGEST: '1', BROKER_AUTO_DELETE_ENABLED: '0',
+  });
+  const { ingestInternalMetaLead } = await import('../lib/crm/meta-internal.ts');
+  try {
+    await mongoose.connect(testUri.toString(), { autoIndex: false });
+    const db = mongoose.connection.db;
+    assert.equal(db?.databaseName, 'omana-phase5-crm-stage-20261017a');
+    assert.ok(db);
+    const key = metaKey(lead.id);
+    const existing = await db.collection('central-leads').findOne({ idempotencyKey: key },
+      { projection: { _id: 1, updatedAt: 1, assignedSalesperson: 1 } });
+    assert.ok(existing?.assignedSalesperson);
+    const before = await db.collection('crm-assignment-counters').findOne(
+      { key: 'crm-global-equal-distribution-v1' }, { projection: { sequence: 1 } });
+    const duplicate = await ingestInternalMetaLead(mapped);
+    assert.equal(duplicate.duplicate, true);
+    assert.equal(duplicate.id, String(existing._id));
+    const after = await db.collection('crm-assignment-counters').findOne(
+      { key: 'crm-global-equal-distribution-v1' }, { projection: { sequence: 1 } });
+    assert.equal(after?.sequence, before?.sequence);
+    const unchanged = await db.collection('central-leads').findOne({ _id: existing._id },
+      { projection: { updatedAt: 1, assignedSalesperson: 1 } });
+    assert.equal(unchanged?.updatedAt?.getTime(), existing.updatedAt?.getTime());
+    assert.equal(String(unchanged?.assignedSalesperson), String(existing.assignedSalesperson));
+    assert.equal(await db.collection('central-leads').countDocuments({ idempotencyKey: key }), 1);
+    savedLeadDuplicatePathPassed = true;
   } finally {
     await mongoose.disconnect();
   }
@@ -276,12 +344,20 @@ if (requestedIngestion) {
     assert.equal(result.duplicate, false);
     const saved = await db.collection('central-leads').findOne({ idempotencyKey: metaKey(expectedLeadId) },
       { projection: { _id: 1, office: 1, team: 1, assignedSalesperson: 1 } });
-    assert.ok(saved?.office && saved.team && saved.assignedSalesperson);
+    assert.ok(saved?.assignedSalesperson);
     const assignee = await db.collection('users').findOne({ _id: saved.assignedSalesperson },
-      { projection: { office: 1, team: 1 } });
-    assert.equal(String(assignee?.office), String(saved.office));
-    assert.equal(String(assignee?.team), String(saved.team));
-    controlledTestIngestion = { saved: true, assigned: true, officeAndTeamMatch: true };
+      { projection: { office: 1, team: 1, salespersonType: 1 } });
+    const officeAndTeamMatch = !!saved.office && !!saved.team &&
+      String(assignee?.office) === String(saved.office) &&
+      String(assignee?.team) === String(saved.team);
+    const individualMatch = assignee?.salespersonType === 'individual' &&
+      !saved.office && !saved.team && !assignee.office && !assignee.team;
+    assert.ok(officeAndTeamMatch || individualMatch);
+    assert.equal(await db.collection('crm-activities').countDocuments({
+      lead: saved._id, event: 'assigned', 'details.mode': 'automatic-round-robin',
+    }), 1);
+    controlledTestIngestion = { saved: true, assigned: true,
+      assignmentKind: individualMatch ? 'individual' : 'office', officeAndTeamMatch };
   } finally {
     await mongoose.disconnect();
   }
@@ -298,5 +374,6 @@ console.log(JSON.stringify({
   actualLeadPassesCrmMapper: true,
   testCrm,
   actualDuplicatePathPassed,
+  savedLeadDuplicatePathPassed,
   controlledTestIngestion,
 }));
