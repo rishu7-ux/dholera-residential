@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 
 import connectDB from "../mongodb";
-import { globalRotation, metaOfficeRotation } from "./global-rotation";
+import { globalRotation, metaOfficeAssignment } from "./global-rotation";
 
 export type CentralLeadInput = {
   name: string;
@@ -200,12 +200,13 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
       const roster=eligible.map(person=>({id:String(person._id),officeId:person.office?String(person.office):undefined,
         officeCode:officeById.get(String(person.office||""))?.code,salespersonType:person.salespersonType,
         teamId:person.team?String(person.team):undefined,rotationOrder:person.rotationOrder,email:person.email}));
-      const rotation=settings?.mode==="manual"?[]:input.assignmentScope==="meta-offices"?metaOfficeRotation(roster):globalRotation(roster);
-      if(input.assignmentScope==="meta-offices"&&!rotation.length)throw new Error("Meta assignment requires automatic mode and eligible Noida and Ahmedabad office rosters");
+      const rotation=settings?.mode==="manual"?[]:input.assignmentScope==="meta-offices"?[]:globalRotation(roster);
+      const metaReady=input.assignmentScope==="meta-offices"&&settings?.mode!=="manual"&&Boolean(metaOfficeAssignment(roster,1));
+      if(input.assignmentScope==="meta-offices"&&!metaReady)throw new Error("Meta assignment requires automatic mode and eligible Noida and Ahmedabad office rosters");
       const staffById=new Map(eligible.map(person=>[String(person._id),person]));
       let salesperson: typeof staff[number] | undefined;
       let sequence: number | undefined;
-      if (rotation.length > 0) {
+      if (rotation.length > 0 || metaReady) {
         const counter = await db.collection("crm-assignment-counters").findOneAndUpdate(
           { key: input.assignmentScope==="meta-offices"?META_OFFICE_COUNTER_KEY:GLOBAL_COUNTER_KEY, office: null },
           { $inc: { sequence: 1 }, $setOnInsert: { createdAt: new Date() }, $set: { updatedAt: new Date() } },
@@ -213,7 +214,9 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
         );
         sequence = Number(counter?.sequence);
         if(!Number.isSafeInteger(sequence)||sequence<1)throw new Error("CRM global rotation is invalid");
-        salesperson = staffById.get(rotation[(sequence - 1) % rotation.length].id);
+        const chosen=metaReady?metaOfficeAssignment(roster,sequence):rotation[(sequence - 1) % rotation.length];
+        salesperson = chosen?staffById.get(chosen.id):undefined;
+        if(metaReady&&!salesperson)throw new Error("Meta office assignee unavailable");
       }
       const office=salesperson?.office?officeById.get(String(salesperson.office)):undefined;
 
