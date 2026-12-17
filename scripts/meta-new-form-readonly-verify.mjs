@@ -24,6 +24,20 @@ const allowed = {
   purchase: new Set(['with_in_15_days_', 'with_in_1_month_', 'with_in_2_month_']),
   consent: new Set(['yes,i_agree', 'no,_i_donot_agree']),
 };
+function verifiedTestUri() {
+  const uri = new URL(execFileSync('/usr/bin/security', [
+    'find-generic-password', '-s', 'noida-crm-test-uri-20261119', '-w',
+  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim());
+  uri.searchParams.set('authSource', 'admin');
+  uri.searchParams.set('tls', 'true');
+  uri.searchParams.set('w', 'majority');
+  if (uri.hostname !== 'cluster0.zshxfui.mongodb.net' ||
+      uri.pathname !== '/omana-phase5-crm-stage-20261017a' ||
+      decodeURIComponent(uri.username) !== 'noida_stage_app') {
+    throw new Error('Unverified TEST database identity');
+  }
+  return uri;
+}
 
 const token = execFileSync('/usr/bin/security', [
   'find-generic-password', '-s', 'omana-meta-page-token-test-rotated-20261207', '-w',
@@ -38,12 +52,19 @@ const body = await response.json();
 if (!Array.isArray(body.data)) throw new Error('Meta API returned an unexpected response');
 const candidates = body.data.filter(lead => lead?.form_id === formId && lead?.id !== oldDummyId);
 const requestedIngestion = process.argv.find(arg => arg.startsWith('--ingest-unique='));
+const requestedInspection = process.argv.find(arg => arg.startsWith('--inspect-lead='));
+if (requestedIngestion && requestedInspection) throw new Error('Select only one lead operation');
 if (!candidates.length) {
   console.log(JSON.stringify({ newControlledLead: 'PENDING' }));
   process.exit(0);
 }
-const lead = requestedIngestion
-  ? candidates.find(item => item.id === requestedIngestion.slice('--ingest-unique='.length))
+const requestedLeadId = requestedIngestion?.slice('--ingest-unique='.length) ||
+  requestedInspection?.slice('--inspect-lead='.length);
+if ((requestedIngestion || requestedInspection) && !/^\d{1,40}$/.test(requestedLeadId || '')) {
+  throw new Error('Invalid lead ID');
+}
+const lead = requestedLeadId
+  ? candidates.find(item => item.id === requestedLeadId)
   : candidates[0];
 if (!lead) throw new Error('Requested controlled lead unavailable');
 const answers = new Map();
@@ -63,6 +84,48 @@ const contact = {
   phonePresent: typeof answers.get('phone_number')?.[0] === 'string' && !!answers.get('phone_number')[0].trim(),
   emailPresent: typeof answers.get('email')?.[0] === 'string' && !!answers.get('email')[0].trim(),
 };
+if (!Object.values(results).every(Boolean) || !Object.values(contact).every(Boolean) ||
+    answers.get(fields.consent)?.[0] !== 'yes,i_agree') {
+  const client = new MongoClient(verifiedTestUri().toString());
+  let saved = false;
+  let contactCollision = false;
+  try {
+    await client.connect();
+    const db = client.db();
+    assert.equal(db.databaseName, 'omana-phase5-crm-stage-20261017a');
+    saved = await db.collection('central-leads').countDocuments({
+      idempotencyKey: metaKey(String(lead.id)),
+    }) > 0;
+    const phone = answers.get('phone_number')?.[0];
+    const email = answers.get('email')?.[0];
+    contactCollision = !!((typeof phone === 'string' &&
+      await db.collection('central-leads').countDocuments({ phone: { $in: metaPhoneAliases(phone) } })) ||
+      (typeof email === 'string' && await db.collection('central-leads').countDocuments({
+        email: email.trim().toLowerCase(),
+      })));
+  } finally {
+    await client.close();
+  }
+  console.log(JSON.stringify({
+    newControlledLead: 'FOUND', reference, leadIdMatchesRequested: !!requestedLeadId,
+    formIdMatches: lead.form_id === formId,
+    providerCreatedAt: lead.created_time,
+    freshAfterPublication: Date.parse(lead.created_time) >= Date.parse('2026-12-17T07:04:00.000Z'),
+    answerKeysAndValuesMatchMetaOptions: results, contactFields: contact,
+    nonContactFieldNames: [...answers.keys()].filter(name =>
+      !['full_name', 'phone_number', 'email'].includes(name)),
+    answerValueClasses: Object.fromEntries(Object.entries(fields).map(([name, key]) => {
+      const value = answers.get(key)?.[0];
+      return [name, typeof value !== 'string' ? 'missing' :
+        /test lead|dummy data|placeholder/i.test(value) ? 'test-placeholder' :
+        allowed[name].has(value) ? 'approved-option' : 'unrecognized'];
+    })),
+    explicitYesAnswer: answers.get(fields.consent)?.[0] === 'yes,i_agree',
+    testCrm: { saved, contactCollision },
+    eligibleForTestIngestion: false,
+  }));
+  process.exit(0);
+}
 const mapped = await retrieveMetaLead(String(lead.id), '553642847833834', {
   META_EXTERNAL_ENABLED: '1', META_PAGE_ACCESS_TOKEN: 'in-memory-mapper-test',
   META_APP_SECRET: 'in-memory-mapper-test', META_PAGE_ID: '553642847833834',
@@ -87,17 +150,7 @@ assert.equal(mapped.plotBudget, otpOptionLabels.budget[answers.get(fields.budget
 assert.equal(mapped.visitPreference, otpOptionLabels.visit[answers.get(fields.visit)?.[0]]);
 assert.equal(mapped.purchaseTiming, otpOptionLabels.purchase[answers.get(fields.purchase)?.[0]]);
 assert.equal(mapped.consentEvidence?.question?.answer, 'yes,i_agree');
-const testUri = new URL(execFileSync('/usr/bin/security', [
-  'find-generic-password', '-s', 'noida-crm-test-uri-20261119', '-w',
-], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim());
-testUri.searchParams.set('authSource', 'admin');
-testUri.searchParams.set('tls', 'true');
-testUri.searchParams.set('w', 'majority');
-if (testUri.hostname !== 'cluster0.zshxfui.mongodb.net' ||
-    testUri.pathname !== '/omana-phase5-crm-stage-20261017a' ||
-    decodeURIComponent(testUri.username) !== 'noida_stage_app') {
-  throw new Error('Unverified TEST database identity');
-}
+const testUri = verifiedTestUri();
 const client = new MongoClient(testUri.toString());
 let testCrm;
 try {
@@ -235,6 +288,8 @@ if (requestedIngestion) {
 }
 console.log(JSON.stringify({
   newControlledLead: 'FOUND', reference, candidateCount: candidates.length,
+  leadIdMatchesRequested: !!requestedLeadId,
+  freshAfterPublication: Date.parse(lead.created_time) >= Date.parse('2026-12-17T07:04:00.000Z'),
   formIdMatches: lead.form_id === formId,
   submittedAtPresent: Number.isFinite(Date.parse(lead.created_time)),
   answerKeysAndValuesMatchMetaOptions: results,
