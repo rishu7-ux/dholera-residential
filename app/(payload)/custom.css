@@ -83,6 +83,34 @@ table {
   overflow: hidden;
 }
 
+.blog-table-palette {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #e8d8ca;
+  background: #fffaf5;
+  color: #34261d;
+  font-size: 12px;
+}
+
+.blog-table-palette__swatch {
+  width: 27px;
+  height: 27px;
+  border: 1px solid #8b786a;
+  border-radius: 5px;
+  cursor: pointer;
+  color: #34261d;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.blog-table-palette__swatch:focus-visible {
+  outline: 2px solid #ff7a00;
+  outline-offset: 2px;
+}
+
 /* =========================================
    SCROLLBAR
 ========================================= */

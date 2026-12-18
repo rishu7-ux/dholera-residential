@@ -2,18 +2,7 @@ import { Brokers, BrokerActivities, BrokerPrivate, BrokerDocuments, BrokerCounte
 import { buildConfig, ValidationError } from "payload";
 import type { CollectionConfig } from "payload";
 import { mongooseAdapter } from "@payloadcms/db-mongodb";
-import {
-  BoldFeature,
-  FixedToolbarFeature,
-  HeadingFeature,
-  InlineToolbarFeature,
-  ItalicFeature,
-  LinkFeature,
-  OrderedListFeature,
-  ParagraphFeature,
-  UnorderedListFeature,
-  lexicalEditor,
-} from "@payloadcms/richtext-lexical";
+import { blogRichTextEditor } from "./lib/blog/rich-text-editor";
 import { vercelBlobStorage } from "@payloadcms/storage-vercel-blob";
 
 import {
@@ -477,6 +466,10 @@ const Blogs: CollectionConfig = {
     useAsTitle: "title",
     group: "Content",
     hidden: crmContentHidden,
+    preview: (doc, { req }) =>
+      typeof doc.slug === "string" && doc.slug
+        ? new URL(`/blog/${encodeURIComponent(doc.slug)}?preview=1`, req.url).toString()
+        : null,
 
     defaultColumns: [
       "title",
@@ -585,23 +578,7 @@ const Blogs: CollectionConfig = {
         description:
           "Optional structured article content. Use H2 for major sections and H3 for subsections; the Blog Title is the page H1.",
       },
-      editor: lexicalEditor({
-        features: () => [
-          ParagraphFeature(),
-          HeadingFeature({
-            enabledHeadingSizes: ["h2", "h3"],
-          }),
-          BoldFeature(),
-          ItalicFeature(),
-          OrderedListFeature(),
-          UnorderedListFeature(),
-          LinkFeature({
-            enabledCollections: [],
-          }),
-          FixedToolbarFeature(),
-          InlineToolbarFeature(),
-        ],
-      }),
+      editor: blogRichTextEditor(),
     },
 
     /* =====================================================

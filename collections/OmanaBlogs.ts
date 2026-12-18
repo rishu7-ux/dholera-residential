@@ -1,17 +1,6 @@
 import type { CollectionConfig } from "payload";
 import { crmContentHidden, isSuperAdmin, superAdminOnly } from "../lib/crm/access";
-import {
-  BoldFeature,
-  FixedToolbarFeature,
-  HeadingFeature,
-  InlineToolbarFeature,
-  ItalicFeature,
-  LinkFeature,
-  OrderedListFeature,
-  ParagraphFeature,
-  UnorderedListFeature,
-  lexicalEditor,
-} from "@payloadcms/richtext-lexical";
+import { blogRichTextEditor } from "../lib/blog/rich-text-editor";
 
 async function revalidateOmanaBlogs(slug?: string, previousSlug?: string) {
   const frontendUrl = process.env.OMANA_FRONTEND_URL?.trim();
@@ -107,19 +96,7 @@ export const OmanaBlogs: CollectionConfig = {
         description:
           "Optional structured article content. Use H2 for major sections and H3 for subsections; the Blog Title is the page H1.",
       },
-      editor: lexicalEditor({
-        features: () => [
-          ParagraphFeature(),
-          HeadingFeature({ enabledHeadingSizes: ["h2", "h3"] }),
-          BoldFeature(),
-          ItalicFeature(),
-          OrderedListFeature(),
-          UnorderedListFeature(),
-          LinkFeature({ enabledCollections: [] }),
-          FixedToolbarFeature(),
-          InlineToolbarFeature(),
-        ],
-      }),
+      editor: blogRichTextEditor(),
     },
     {
       name: "featuredImage",

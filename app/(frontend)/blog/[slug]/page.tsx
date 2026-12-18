@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 
 import {
   FaArrowLeft,
@@ -14,6 +15,9 @@ import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical
 import { RichText } from "@payloadcms/richtext-lexical/react";
 import { hasText } from "@payloadcms/richtext-lexical/shared";
 import config from "@/payload.config";
+import { safeBlogRichContentTables } from "@/lib/blog/table-html";
+import { blogTableJSXConverters } from "@/lib/blog/table-jsx";
+import { isSuperAdmin } from "@/lib/crm/access";
 
 import TopBar from "@/components/TopBar";
 import Header from "@/components/Header";
@@ -42,46 +46,46 @@ type PageProps = {
   params: Promise<{
     slug: string;
   }>;
+  searchParams: Promise<{ preview?: string }>;
 };
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: PageProps): Promise<Metadata> {
   const { slug } = await params;
+  const preview = (await searchParams).preview === "1";
 
   return {
     alternates: {
       canonical: `/blog/${slug}`,
     },
+    robots: preview ? { index: false, follow: false } : undefined,
   };
 }
 
 export default async function BlogDetailPage({
   params,
+  searchParams,
 }: PageProps) {
   const { slug } = await params;
+  const preview = (await searchParams).preview === "1";
 
   const payload = await getPayload({
     config,
   });
 
+  if (preview) {
+    const { user } = await payload.auth({ headers: await headers() });
+    if (!isSuperAdmin(user)) notFound();
+  }
+
   const result = await payload.find({
     collection: "blogs",
 
-    where: {
-      and: [
-        {
-          slug: {
-            equals: slug,
-          },
-        },
-        {
-          status: {
-            equals: "published",
-          },
-        },
-      ],
-    },
+    where: preview
+      ? { slug: { equals: slug } }
+      : { and: [{ slug: { equals: slug } }, { status: { equals: "published" } }] },
 
     limit: 1,
     depth: 1,
@@ -217,8 +221,9 @@ export default async function BlogDetailPage({
 
                 {hasText(blog.richContent) ? (
                   <RichText
-                    className="break-words text-[16px] leading-[1.8] text-[#5F554D] [overflow-wrap:anywhere] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_a]:font-semibold [&_a]:text-[#D85F00] [&_a]:underline [&_a]:decoration-2 [&_a]:underline-offset-4 [&_a:hover]:text-[#B84D00] [&_a:focus-visible]:rounded-sm [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-2 [&_a:focus-visible]:outline-[#FF7A00] [&_em]:italic [&_h2]:mb-4 [&_h2]:mt-10 [&_h2]:scroll-mt-24 [&_h2]:text-2xl [&_h2]:font-black [&_h2]:leading-tight [&_h2]:tracking-[-0.02em] [&_h2]:text-[#1F2937] sm:[&_h2]:mt-12 sm:[&_h2]:text-3xl [&_h3]:mb-3 [&_h3]:mt-8 [&_h3]:scroll-mt-24 [&_h3]:text-xl [&_h3]:font-extrabold [&_h3]:leading-snug [&_h3]:text-[#2F3742] sm:[&_h3]:text-2xl [&_li]:pl-1 [&_li]:leading-[1.8] [&_ol]:my-6 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6 sm:[&_ol]:pl-8 [&_p]:my-5 [&_p]:leading-[1.8] [&_strong]:font-extrabold [&_strong]:text-[#3D332C] [&_ul]:my-6 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6 sm:[&_ul]:pl-8"
-                    data={blog.richContent}
+                    converters={blogTableJSXConverters}
+                    className="blog-rich-content break-words text-[16px] leading-[1.8] text-[#5F554D] [overflow-wrap:anywhere] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_a]:font-semibold [&_a]:text-[#D85F00] [&_a]:underline [&_a]:decoration-2 [&_a]:underline-offset-4 [&_a:hover]:text-[#B84D00] [&_a:focus-visible]:rounded-sm [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-2 [&_a:focus-visible]:outline-[#FF7A00] [&_em]:italic [&_h2]:mb-4 [&_h2]:mt-10 [&_h2]:scroll-mt-24 [&_h2]:text-2xl [&_h2]:font-black [&_h2]:leading-tight [&_h2]:tracking-[-0.02em] [&_h2]:text-[#1F2937] sm:[&_h2]:mt-12 sm:[&_h2]:text-3xl [&_h3]:mb-3 [&_h3]:mt-8 [&_h3]:scroll-mt-24 [&_h3]:text-xl [&_h3]:font-extrabold [&_h3]:leading-snug [&_h3]:text-[#2F3742] sm:[&_h3]:text-2xl [&_li]:pl-1 [&_li]:leading-[1.8] [&_ol]:my-6 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6 sm:[&_ol]:pl-8 [&_p]:my-5 [&_p]:leading-[1.8] [&_strong]:font-extrabold [&_strong]:text-[#3D332C] [&_ul]:my-6 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6 sm:[&_ul]:pl-8"
+                    data={safeBlogRichContentTables(blog.richContent)}
                   />
                 ) : blog.content ? (
                   <div className="whitespace-pre-line text-[16px] leading-8 text-[#5F554D]">

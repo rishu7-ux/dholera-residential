@@ -1,5 +1,5 @@
 import { getPayload } from "payload";
-import { convertLexicalToHTML } from "@payloadcms/richtext-lexical/html";
+import { renderBlogRichContentHTML } from "@/lib/blog/table-html";
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical";
 
 import config from "../../../payload.config";
@@ -13,9 +13,7 @@ function toRichContentHtml(value: unknown): string | null {
   if (!value || typeof value !== "object") return null;
 
   try {
-    const html = convertLexicalToHTML({
-      data: value as SerializedEditorState,
-    });
+    const html = renderBlogRichContentHTML(value as SerializedEditorState);
     if (!html) return null;
 
     // An untouched editor still serialises to an empty wrapper element.

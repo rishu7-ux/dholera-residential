@@ -7,3 +7,31 @@
   --white: #FFFFFF;
   --gray: #F8FAFC;
 }
+/* Blog tables retain editor formatting while scrolling within narrow viewports. */
+.blog-rich-content .lexical-table-container {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 1.75rem 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.blog-rich-content .lexical-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  color: #3d332c;
+}
+
+.blog-rich-content .lexical-table th,
+.blog-rich-content .lexical-table td {
+  min-width: 7rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid #e9d6c6;
+  text-align: inherit;
+  vertical-align: top;
+}
+
+.blog-rich-content .lexical-table th {
+  background-color: #fff4ea;
+  font-weight: 700;
+}

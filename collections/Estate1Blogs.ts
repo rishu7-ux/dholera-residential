@@ -1,17 +1,6 @@
 import type { CollectionConfig } from "payload";
 import { crmContentHidden, superAdminOnly } from "../lib/crm/access";
-import {
-  BoldFeature,
-  FixedToolbarFeature,
-  HeadingFeature,
-  InlineToolbarFeature,
-  ItalicFeature,
-  LinkFeature,
-  OrderedListFeature,
-  ParagraphFeature,
-  UnorderedListFeature,
-  lexicalEditor,
-} from "@payloadcms/richtext-lexical";
+import { blogRichTextEditor } from "../lib/blog/rich-text-editor";
 
 export const Estate1Blogs: CollectionConfig = {
   slug: "estate1-blogs",
@@ -51,11 +40,7 @@ export const Estate1Blogs: CollectionConfig = {
       label: "Rich Blog Content",
       type: "richText",
       admin: { description: "Optional structured article content. Use H2 for major sections and H3 for subsections; the Blog Title is the page H1." },
-      editor: lexicalEditor({
-        features: () => [
-          ParagraphFeature(), HeadingFeature({ enabledHeadingSizes: ["h2", "h3"] }), BoldFeature(), ItalicFeature(), OrderedListFeature(), UnorderedListFeature(), LinkFeature({ enabledCollections: [] }), FixedToolbarFeature(), InlineToolbarFeature(),
-        ],
-      }),
+      editor: blogRichTextEditor(),
     },
     { name: "featuredImage", label: "Featured Image", type: "upload", relationTo: "media", required: true },
     {
