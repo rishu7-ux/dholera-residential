@@ -4,6 +4,8 @@ import { createInvitation, resendInvitation } from '../../../../lib/brokers/invi
 import { inviteSchema, documentReleaseGates } from '../../../../lib/brokers/policy';
 import { brokerContext, brokerAssignment, teamLeaderOwnBrokerAssignment, sameOrigin, privateHeaders as headers } from '../../../../lib/brokers/runtime';
 import { originalBrokerInviterNames } from '../../../../lib/brokers/attribution';
+import {historicalBrokerFilterOptions} from '../../../../lib/brokers/filter-options';
+import {isSuperAdmin} from '../../../../lib/crm/access';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +13,10 @@ export async function GET(request: Request) {
   try {
     const state=await brokerContext(request);
     if(!state) return Response.json({error:'Authentication required'},{status:401,headers});
+    if(new URL(request.url).searchParams.get('mode')==='historical-filter-options'){
+      if(!isSuperAdmin(state.actor)||state.actor.active===false)return Response.json({error:'Super Admin access required'},{status:403,headers});
+      return Response.json({offices:await historicalBrokerFilterOptions(state)},{headers});
+    }
     const url=new URL(request.url), page=Math.max(1,Math.min(10000,Number(url.searchParams.get('page'))||1));
     const selected:Record<string,unknown>={};
     for(const [param,field] of [['office','office'],['team','team'],['salesperson','assignedSalesperson']]){

@@ -4,10 +4,6 @@
     {
       "path": "/api/crm/assignment-notifications",
       "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/crm/broker-retention",
-      "schedule": "0 * * * *"
     }
   ]
 }

@@ -1,11 +1,14 @@
 import type { brokerContext } from './runtime';
 import { deliverBrokerMessage, brokerRegistrationLink, type BrokerDelivery } from './mail';
 import { invitation } from './policy';
+import {brokerTtlPlan} from './index-protection';
 type State = NonNullable<Awaited<ReturnType<typeof brokerContext>>>;
 
 /** Atomic duplicate checks require these unique indexes before enabling invitation writes. */
 export async function invitationIndexesReady(state: State) {
   const indexes = await state.db.collection('crm-brokers').indexes();
+  const privateIndexes = await state.db.collection('crm-broker-private').indexes();
+  if(brokerTtlPlan({'crm-brokers':indexes,'crm-broker-private':privateIndexes}).length)throw Error('Broker data TTL index requires removal before invitations can be saved safely');
   return ['email','phone'].every(field => indexes.some(i => i.unique === true && Object.keys(i.key).length === 1 && i.key[field] === 1));
 }
 export async function createInvitation(state: State, input: {name:string;agencyName:string;email:string;phone:string}, mapping: {office: ReturnType<State['objectId']>|null;team:ReturnType<State['objectId']>|null;assignedSalesperson:ReturnType<State['objectId']>|null;owner?:ReturnType<State['objectId']>}, origin: string, deliver: BrokerDelivery = deliverBrokerMessage) {
