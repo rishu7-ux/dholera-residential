@@ -1,6 +1,8 @@
 "use client";
 
 import BrokerManagement from "../brokers/BrokerManagement";
+import RecycleBin from "../brokers/RecycleBin";
+import RecycleBinNav from "./RecycleBinNav";
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -575,6 +577,7 @@ export default function CrmDashboardClient({
                   <LuPlus aria-hidden="true" /><span>Add Lead</span>
                 </button>
               )}
+              {item.label === "Reports" && <RecycleBinNav role={role} active={brokerView === 'recycle-bin'} collapsed={collapsed} onClick={() => {setBrokerView('recycle-bin');setDrawer(false);}} />}
               </Fragment>
             ))}
           {brokerManagementEnabled && <BrokerManagement role={role} currentOffice={officeId} officeName={officeName} target={brokerTarget} activeView={brokerView} onNavigate={(view) => { setBrokerView(view); setDrawer(false); }} />}
@@ -612,7 +615,7 @@ export default function CrmDashboardClient({
             </button>
             <div className="crm-topbar__breadcrumb">
               Workspace <LuChevronRight aria-hidden="true" />{" "}
-              <strong>{brokerView === null ? "Dashboard" : "Broker Management"}</strong>
+              <strong>{brokerView === null ? "Dashboard" : brokerView === "recycle-bin" ? "Recycle Bin" : "Broker Management"}</strong>
             </div>
           </div>
           <div className="crm-topbar__actions">
@@ -639,7 +642,9 @@ export default function CrmDashboardClient({
           </div>
         </header>
         {logoutError && <p className="crm-logout-error" role="alert">{logoutError}</p>}
-        <main ref={setBrokerTarget} className="crm-content broker-workspace" id="crm-broker-workspace" hidden={brokerView === null} />
+        <main ref={setBrokerTarget} className="crm-content broker-workspace" id="crm-broker-workspace" hidden={brokerView === null}>
+          {brokerView === 'recycle-bin' && role === 'super-admin' && <><div className="crm-page-heading"><div><div className="crm-eyebrow"><span />SUPER ADMIN</div><h1>Recycle Bin</h1><p>Review and restore deleted brokers and leads.</p></div></div><RecycleBin /></>}
+        </main>
         <main className="crm-content" id="crm-overview" hidden={brokerView !== null}>
           <div className="crm-page-heading">
             <div>
