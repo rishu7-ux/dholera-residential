@@ -25,7 +25,7 @@ async function principalBroker(s:State,p:DocumentPrincipal,id:string,session:mon
   if(!p.sessionHash)throw Error('Registration authentication required');
   const locked=await s.db.collection('crm-broker-private').findOneAndUpdate({broker:s.objectId(id),sessionHash:p.sessionHash,sessionExpiresAt:{$gt:new Date()}},{$inc:{documentAccessSerial:1}},{session});if(!locked)throw Error('Registration session expired');
  }
- const broker=await s.db.collection('crm-brokers').findOneAndUpdate({$and:[p.filter,{_id:s.objectId(id)},...(editable?[{status:{$in:['in-progress','correction-required']}}]:[])]},{$inc:{documentAccessSerial:1}},{session,returnDocument:'after'});
+ const broker=await s.db.collection('crm-brokers').findOneAndUpdate({$and:[p.filter,{_id:s.objectId(id),deletedAt:{$exists:false}},...(editable?[{status:{$in:['in-progress','correction-required']}}]:[])]},{$inc:{documentAccessSerial:1}},{session,returnDocument:'after'});
  if(!broker)throw Error('Document access denied');return broker;
 }
 export function documentActivityActor(s:Pick<State,'objectId'>,p:Pick<DocumentPrincipal,'id'|'role'>){return {actorRole:p.role,...(p.id?{actor:s.objectId(p.id)}:{})}}

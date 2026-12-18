@@ -150,7 +150,7 @@ export function createActivityHistoryHandler(resolveContext: typeof context) {
       { $match: match },
       { $lookup: { from: "central-leads", localField: "lead", foreignField: "_id", as: "currentLead" } },
       { $unwind: "$currentLead" },
-      { $match: { ...(individual ? { "currentLead.assignedSalesperson": state.objectId(personId) } : { "currentLead.office": state.objectId(officeId) }),
+      { $match: { "currentLead.deletedAt":{$exists:false}, ...(individual ? { "currentLead.assignedSalesperson": state.objectId(personId) } : { "currentLead.office": state.objectId(officeId) }),
         ...(scope ? { "currentLead.team": state.objectId(scope.teamId) } : {}),
         ...(teamFilter ? { "currentLead.team": state.objectId(teamFilter) } : {}) } },
     ];

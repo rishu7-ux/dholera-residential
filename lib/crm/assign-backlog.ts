@@ -24,7 +24,7 @@ export async function assignNoidaBacklog(limit: number, officeCode = "noida"): P
       await session.withTransaction(async () => {
         didAssign = false;
         const lead = await db.collection("central-leads").findOne(
-          { office: office._id, assignedSalesperson: null, status: "new" },
+          { office: office._id, assignedSalesperson: null, status: "new", deletedAt: {$exists:false} },
           { sort: { createdAt: 1, _id: 1 }, session },
         );
         if (!lead) return;
@@ -41,7 +41,7 @@ export async function assignNoidaBacklog(limit: number, officeCode = "noida"): P
         const salesperson = salespeople[(sequence - 1) % salespeople.length];
         const now = new Date();
         const result = await db.collection("central-leads").updateOne(
-          { _id: lead._id, assignedSalesperson: null },
+          { _id: lead._id, assignedSalesperson: null, deletedAt: {$exists:false} },
           { $set: { assignedSalesperson: salesperson._id, team: salesperson.team, assignedAt: now,
             assignmentSequence: sequence, updatedAt: now }, $unset: { unassignedReason: "" } },
           { session },
@@ -62,7 +62,7 @@ export async function assignNoidaBacklog(limit: number, officeCode = "noida"): P
     }
   }
   const remaining = await db.collection("central-leads").countDocuments({
-    office: office._id, assignedSalesperson: null, status: "new",
+    office: office._id, assignedSalesperson: null, status: "new", deletedAt: {$exists:false},
   });
   return { assigned, remaining };
 }

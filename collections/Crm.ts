@@ -78,10 +78,12 @@ export const CentralLeads: CollectionConfig = {
     create: superAdminOnly,
     read: crmLeadRead,
     update: crmLeadUpdate,
-    delete: superAdminOnly,
+    delete: () => false,
   },
   hooks: {
+    beforeDelete: [() => { throw new Error('Use the authenticated CRM Recycle Bin action'); }],
     beforeChange: [({ data, originalDoc, operation }) => {
+      if (operation === "update" && originalDoc?.deletedAt) throw new Error("Restore this lead before editing");
       if (operation === "update") validateLeadOperationUpdate(data, originalDoc || {});
       return data;
     }],
@@ -181,6 +183,9 @@ export const CentralLeads: CollectionConfig = {
     { name: "lastContactedAt", type: "date" },
     { name: "nextFollowUpAt", type: "date" },
     { name: "notes", type: "textarea" },
+    { name: "deletedAt", type: "date", admin: { hidden: true, readOnly: true }, access: { create: () => false, update: () => false } },
+    { name: "deletedBy", type: "relationship", relationTo: "users", admin: { hidden: true, readOnly: true }, access: { create: () => false, update: () => false } },
+    { name: "deletedReason", type: "text", admin: { hidden: true, readOnly: true }, access: { create: () => false, update: () => false } },
     { name: "eventName", type: "text", access: { update: superAdminField } },
     { name: "eventLocation", type: "text", access: { update: superAdminField } },
     { name: "createdBy", type: "relationship", relationTo: "users", index: true, access: { update: superAdminField }, admin: { readOnly: true } },

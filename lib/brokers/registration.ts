@@ -17,7 +17,9 @@ export const draftSaveSchema=draftSchema.partial().extend({
 });
 export async function registrationSession(state:State,raw:string){
  if(!/^[A-Za-z0-9_-]{43}$/.test(raw))return null;
- return state.db.collection('crm-broker-private').findOne({sessionHash:digest(raw),sessionExpiresAt:{$gt:new Date()}});
+ const privateRecord=await state.db.collection('crm-broker-private').findOne({sessionHash:digest(raw),sessionExpiresAt:{$gt:new Date()}});
+ if(!privateRecord||!await state.db.collection('crm-brokers').findOne({_id:privateRecord.broker,deletedAt:{$exists:false}},{projection:{_id:1}}))return null;
+ return privateRecord;
 }
 export async function requestOtp(state:State,token:string,deliver:BrokerDelivery=deliverBrokerMessage){
  if(!/^[A-Za-z0-9_-]{43}$/.test(token))return 'invalid' as const;
@@ -25,7 +27,7 @@ export async function requestOtp(state:State,token:string,deliver:BrokerDelivery
  while(previous?.otpHash===digest(`${tokenHash}:${code}`))code=otp();
  const p=await state.db.collection('crm-broker-private').findOneAndUpdate({tokenHash,tokenExpiresAt:{$gt:now},failedAttempts:{$lt:5},$and:[{$or:[{otpSendCount:{$exists:false}},{otpSendCount:{$lt:5}}]},{$or:[{lastOtpAt:{$exists:false}},{lastOtpAt:{$lte:new Date(Date.now()-60000)}}]}]},{$set:{otpHash:digest(`${tokenHash}:${code}`),otpExpiresAt:new Date(Date.now()+300000),lastOtpAt:now},$inc:{otpSendCount:1}},{returnDocument:'after'});
  if(!p){const previous=await state.db.collection('crm-broker-private').findOne({tokenHash},{projection:{tokenExpiresAt:1,failedAttempts:1,otpSendCount:1,lastOtpAt:1}});if(!previous)return 'invalid' as const;if(new Date(previous.tokenExpiresAt).getTime()<=now.getTime())return 'expired' as const;if((previous.failedAttempts||0)>=5||(previous.otpSendCount||0)>=5)return 'limit' as const;return 'cooldown' as const;}
- const b=await state.db.collection('crm-brokers').findOne({_id:p.broker,status:{$in:['invited','in-progress']}});
+ const b=await state.db.collection('crm-brokers').findOne({_id:p.broker,deletedAt:{$exists:false},status:{$in:['invited','in-progress']}});
  if(!b)return 'invalid' as const;
  const status=await deliver({to:String(b.email),kind:'otp',value:code});
  await state.db.collection('crm-broker-activities').insertOne({broker:b._id,office:b.office,team:b.team,type:'otp-email-'+status,createdAt:now,updatedAt:now});
@@ -41,9 +43,9 @@ export async function verifyOtp(state:State,token:string,code:string){
  const p=await state.db.collection('crm-broker-private').findOneAndUpdate({tokenHash,tokenExpiresAt:{$gt:now},otpExpiresAt:{$gt:now},failedAttempts:{$lt:5}},{$inc:{failedAttempts:1}},{session,returnDocument:'before'});
  if(!p)return;
  const {sameDigest}=await import('./policy');if(!sameDigest(String(p.otpHash||''),digest(`${tokenHash}:${code}`)))return;
- const b=await state.db.collection('crm-brokers').findOne({_id:p.broker,status:{$in:['invited','in-progress','registered','submitted','correction-required','approved','rejected']}},{session});if(!b)return;
+ const b=await state.db.collection('crm-brokers').findOne({_id:p.broker,deletedAt:{$exists:false},status:{$in:['invited','in-progress','registered','submitted','correction-required','approved','rejected']}},{session});if(!b)return;
  await state.db.collection('crm-broker-private').updateOne({_id:p._id,tokenHash},{$set:{sessionHash:digest(raw),sessionExpiresAt:new Date(Date.now()+30*60000)},$unset:{tokenHash:'',otpHash:'',otpExpiresAt:''}},{session});
- await state.db.collection('crm-brokers').updateOne({_id:b._id},{$set:{status:b.status==='invited'?'in-progress':b.status,updatedAt:now},$inc:{revision:1}},{session});
+ await state.db.collection('crm-brokers').updateOne({_id:b._id,deletedAt:{$exists:false}},{$set:{status:b.status==='invited'?'in-progress':b.status,updatedAt:now},$inc:{revision:1}},{session});
  await state.db.collection('crm-broker-activities').insertOne({broker:b._id,office:b.office,team:b.team,type:'email-verified',createdAt:now,updatedAt:now},{session});verified=true;
  });}finally{await session.endSession()}return verified?raw:null;
 }
@@ -57,7 +59,7 @@ export async function saveDraft(state:State,rawSession:string,input:unknown,subm
  const p=await registrationSession(state,rawSession);if(!p)throw Error('Registration session expired');
  // Updating the session document inside the transaction prevents a revoked session from racing a save.
  const secure=await state.db.collection('crm-broker-private').findOneAndUpdate({_id:p._id,sessionHash:digest(rawSession),sessionExpiresAt:{$gt:new Date()}},{$set:{draft:parsed,...(approvedPolicy?{requiredDocuments:required,policyVersion:approvedPolicy.version,...(parsed.consent?{consentVersion:approvedPolicy.consentVersion,consentRecordedAt:new Date()}:{})}:{}),updatedAt:new Date()},$inc:{draftRevision:1}},{session});if(!secure)throw Error('Registration session expired');
- const b=await state.db.collection('crm-brokers').findOneAndUpdate({_id:p.broker,status:{$in:['in-progress','correction-required']}},{$set:{...(submit?{status:'registered',submittedAt:new Date()}:{}),updatedAt:new Date()},$inc:{revision:1}},{session,returnDocument:'after'});if(!b)throw Error('Application is not editable');if(parsed.email.trim().toLowerCase()!==String(b.email).toLowerCase())throw Error('Verified email cannot be changed');
+ const b=await state.db.collection('crm-brokers').findOneAndUpdate({_id:p.broker,deletedAt:{$exists:false},status:{$in:['in-progress','correction-required']}},{$set:{...(submit?{status:'registered',submittedAt:new Date()}:{}),updatedAt:new Date()},$inc:{revision:1}},{session,returnDocument:'after'});if(!b)throw Error('Application is not editable');if(parsed.email.trim().toLowerCase()!==String(b.email).toLowerCase())throw Error('Verified email cannot be changed');
  await state.db.collection('crm-broker-activities').insertOne({broker:b._id,office:b.office,team:b.team,type:submit?'registration-submitted':'draft-saved',createdAt:new Date(),updatedAt:new Date()},{session});
  if(submit){
   const documents=await state.db.collection('crm-broker-documents').find({broker:b._id,current:true},{session}).toArray();
@@ -77,7 +79,7 @@ export async function saveDraft(state:State,rawSession:string,input:unknown,subm
    await state.db.collection('crm-broker-activities').insertOne({broker:b._id,office:b.office,team:b.team,type:'broker-id-generated',details:{brokerId},createdAt:new Date(),updatedAt:new Date()},{session});
   }
   const details={name:parsed.name,agencyName:parsed.agencyName,businessType:parsed.businessType||'',address:parsed.address,city:parsed.city,state:parsed.state,postalCode:parsed.postalCode,phone:parsed.phone,email:parsed.email};
-  await state.db.collection('crm-brokers').updateOne({_id:b._id,status:'registered'},{$set:{brokerId,name:parsed.name,agencyName:parsed.agencyName,phone:parsed.phone,registrationDetails:details}},{session});
+  await state.db.collection('crm-brokers').updateOne({_id:b._id,deletedAt:{$exists:false},status:'registered'},{$set:{brokerId,name:parsed.name,agencyName:parsed.agencyName,phone:parsed.phone,registrationDetails:details}},{session});
   await state.db.collection('crm-broker-private').updateOne({_id:p._id},{$set:{consentVersion:approvedPolicy!.consentVersion,consentRecordedAt:new Date()}},{session});
  }
  // Keep the authenticated read-only session so the broker sees submission success.

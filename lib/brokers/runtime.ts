@@ -19,9 +19,10 @@ export async function brokerContext(request: Request) {
   if (!connection?.db) throw new Error('Database unavailable');
   const objectId = (value: string) => new connection.base.Types.ObjectId(value);
   const filter: Record<string, unknown> = Object.fromEntries(Object.entries(scope).map(([k,v]) => [k,v === null ? null : objectId(String(v))]));
+  filter.deletedAt = {$exists:false};
   if (actor.role === 'salesperson') {
     if(!isIndividualBrokerActor(actor))delete filter.assignedSalesperson;
-    const legacy=await connection.db.collection('crm-brokers').find({office:filter.office,team:filter.team,invitedBy:{$exists:false}},{projection:{_id:1,assignedSalesperson:1}}).toArray();
+    const legacy=await connection.db.collection('crm-brokers').find({office:filter.office,team:filter.team,deletedAt:{$exists:false},invitedBy:{$exists:false}},{projection:{_id:1,assignedSalesperson:1}}).toArray();
     const original=await originalBrokerInviters(connection.db,legacy);
     const legacyIds=[...original].filter(([,person])=>person===String(actor.id)).map(([id])=>objectId(id));
     filter.$or = [

@@ -97,7 +97,7 @@ export async function persistManualLead(
     await session.withTransaction(async () => {
       let brokerInvitedBy: mongoose.Types.ObjectId | undefined;
       if (input.source === "Broker") {
-        const broker = await db.collection("crm-brokers").findOne({ _id: objectId(input.brokerId!), status: "registered", office, team }, { session });
+        const broker = await db.collection("crm-brokers").findOne({ _id: objectId(input.brokerId!), status: "registered", deletedAt:{$exists:false}, office, team }, { session });
         if (!broker) throw new ManualLeadBrokerError("Select a registered broker in your authorized office and team");
         if (individual && actorRole === "salesperson" && String(broker.assignedSalesperson) !== actorId) throw new ManualLeadBrokerError("Broker access denied");
         const original=(await originalBrokerInviters(db,[broker],session)).get(String(broker._id));
@@ -106,7 +106,7 @@ export async function persistManualLead(
         brokerInvitedBy=objectId(original);
         // Lock against concurrent deletion or reassignment. Linked lead and audit
         // are committed in the same transaction, so failed requests leave neither.
-        const lock=await db.collection("crm-brokers").updateOne({_id:broker._id,revision:broker.revision,status:"registered",office,team},{$inc:{revision:1}},{session});
+        const lock=await db.collection("crm-brokers").updateOne({_id:broker._id,revision:broker.revision,status:"registered",deletedAt:{$exists:false},office,team},{$inc:{revision:1}},{session});
         if(lock.modifiedCount!==1)throw new Error("Broker changed. Refresh before retrying.");
         await db.collection("crm-broker-activities").insertOne({broker:broker._id,office,team,actor,type:"lead-linked",details:{lead:String(leadId),invitedBy:String(original)},createdAt:now,updatedAt:now},{session});
       }

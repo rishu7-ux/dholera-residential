@@ -61,15 +61,8 @@ export async function createLegacyForCentralLead({
     throw new LegacyIngressPartialWriteError("central-ingest", collection, legacy.id, key, { cause: error });
   }
   if (result.duplicate) {
-    try {
-      await payload.delete({
-        collection: collection as never,
-        id: legacy.id,
-        overrideAccess: true,
-      });
-    } catch (error) {
-      throw new LegacyIngressPartialWriteError("duplicate-cleanup", collection, legacy.id, key, { cause: error });
-    }
+    // Retain the exact source submission even when central ingestion deduplicates.
+    // Source records are historical evidence; a request must never purge them.
     return { duplicate: true };
   }
 

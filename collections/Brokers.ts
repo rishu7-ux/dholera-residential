@@ -11,7 +11,7 @@ const read: Access = async ({ req }) => {
   const scope = dynamicBrokerScope(actor);
   if (!scope) return false;
   if (actor.role === 'team-leader' && !await assignedTeamScope(actor as Parameters<typeof assignedTeamScope>[0], req.payload)) return false;
-  return Object.keys(scope).length ? { and: Object.entries(scope).map(([field,value]) => ({ [field]: { equals: value } })) } as Where : true;
+  return {and:[{deletedAt:{exists:false}},...Object.entries(scope).map(([field,value])=>({[field]:{equals:value}}))]} as Where;
 };
 const base = { create: deny, read, update: deny, delete: deny };
 // All mutation is through guarded endpoints. Payload REST cannot bypass the workflow.
@@ -31,6 +31,9 @@ export const Brokers: CollectionConfig = {
     { name: 'emailState', type: 'select', options: ['queued','sent','failed'], defaultValue: 'queued' },
     { name: 'revision', type: 'number', defaultValue: 0 },
     { name: 'submittedAt', type: 'date', admin: { readOnly: true } },
+    { name: 'deletedAt', type: 'date', admin: { hidden: true, readOnly: true } },
+    { name: 'deletedBy', type: 'relationship', relationTo: 'users', admin: { hidden: true, readOnly: true } },
+    { name: 'deletedReason', type: 'text', admin: { hidden: true, readOnly: true } },
     { name: 'registrationDetails', type: 'json', admin: { readOnly: true } },
   ],
 };

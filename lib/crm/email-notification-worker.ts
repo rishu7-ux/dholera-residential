@@ -86,6 +86,7 @@ export async function prepareCrmEmailJobs(db: Db, startAt: Date, now = new Date(
   }
 
   const dueLeads = await db.collection("central-leads").find({
+    deletedAt: {$exists:false},
     nextFollowUpAt: { $gte: startAt, $lte: new Date(now.getTime() + 24 * HOUR) },
     assignedSalesperson: { $exists: true, $ne: null },
     status: { $nin: ["converted", "lost"] },
@@ -148,7 +149,7 @@ export async function prepareAssignmentActivityJob(
   const salesperson = objectId(activity.assignedSalesperson);
   if (!lead || !salesperson) return;
   if (activity.event === "assigned") {
-    const current = await db.collection("central-leads").findOne({ _id: lead },
+    const current = await db.collection("central-leads").findOne({ _id: lead, deletedAt: {$exists:false} },
       { projection: { assignedSalesperson: 1, website: 1, leadType: 1, source: 1 } });
     if (!current || !sameId(current.assignedSalesperson, salesperson)) return;
     await queueAssignmentNotification(db, {
@@ -199,9 +200,9 @@ export async function dispatchOneCrmEmailJob(
         !job.windowStart || !job.windowEnd || !job.summaryDate) return blocked("invalid-team-summary-recipient");
       const scope = { office: job.office, team: job.team };
       const [created, assigned, overdue] = await Promise.all([
-        db.collection("central-leads").countDocuments({ ...scope, createdAt: { $gte: job.windowStart, $lt: job.windowEnd } }),
-        db.collection("central-leads").countDocuments({ ...scope, assignedAt: { $gte: job.windowStart, $lt: job.windowEnd } }),
-        db.collection("central-leads").countDocuments({ ...scope, nextFollowUpAt: { $lt: now }, status: { $nin: ["converted", "lost"] } }),
+        db.collection("central-leads").countDocuments({ deletedAt: {$exists:false}, ...scope, createdAt: { $gte: job.windowStart, $lt: job.windowEnd } }),
+        db.collection("central-leads").countDocuments({ deletedAt: {$exists:false}, ...scope, assignedAt: { $gte: job.windowStart, $lt: job.windowEnd } }),
+        db.collection("central-leads").countDocuments({ deletedAt: {$exists:false}, ...scope, nextFollowUpAt: { $lt: now }, status: { $nin: ["converted", "lost"] } }),
       ]);
       const officeName = safeName(office.name, String(office.code || "CRM office"));
       const text = `${officeName} CRM summary for ${job.summaryDate}\nNew leads: ${created}\nAssignments: ${assigned}\nOverdue follow-ups: ${overdue}\n\nView your team dashboard: ${crmDashboardURL(options.dashboardURL)}?office=${encodeURIComponent(String(office.code || "").trim().toLowerCase())}`;
@@ -211,7 +212,7 @@ export async function dispatchOneCrmEmailJob(
       };
     } else {
       const [lead, salesperson] = await Promise.all([
-        db.collection("central-leads").findOne({ _id: job.lead }, { projection: { name: 1, phone: 1, email: 1, project: 1, message: 1, website: 1, leadType: 1, source: 1, status: 1, office: 1, team: 1, assignedSalesperson: 1, nextFollowUpAt: 1, assignedAt: 1 } }),
+        db.collection("central-leads").findOne({ _id: job.lead, deletedAt: {$exists:false} }, { projection: { name: 1, phone: 1, email: 1, project: 1, message: 1, website: 1, leadType: 1, source: 1, status: 1, office: 1, team: 1, assignedSalesperson: 1, nextFollowUpAt: 1, assignedAt: 1 } }),
         db.collection("users").findOne({ _id: job.salesperson }, { projection: { role: 1, active: 1, office: 1, team: 1, salespersonType: 1, email: 1, name: 1 } }),
       ]);
       const validScope=salesperson?.salespersonType==="individual"

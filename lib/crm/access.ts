@@ -74,7 +74,7 @@ export const legacyLeadAdminAccess = {
   create: superAdminOnly,
   read: superAdminOnly,
   update: superAdminOnly,
-  delete: superAdminOnly,
+  delete: () => false,
 };
 
 export const crmOfficeRead: Access = ({ req }) => {
@@ -158,16 +158,18 @@ export const crmUserRead: Access = async ({ req }) => {
 export const crmLeadRead: Access = async ({ req }) => {
   const user = req.user as CrmUser | null;
   if (!user) return false;
-  if (isSuperAdmin(user)) return true;
+  const active: Where = {deletedAt:{exists:false}};
+  if (isSuperAdmin(user)) return active;
   if (user.role === "team-leader") {
     const scope = await assignedTeamScope(user, req.payload);
-    return scope ? scope.where : false;
+    return scope ? ({and:[active,scope.where]} as Where) : false;
   }
   if (user.role === "salesperson") {
-    if(user.salespersonType === "individual") return user.id ? ({assignedSalesperson:{equals:String(user.id)}} as Where) : false;
+    if(user.salespersonType === "individual") return user.id ? ({and:[active,{assignedSalesperson:{equals:String(user.id)}}]} as Where) : false;
     const office = relationshipId(user.office);
     const team = relationshipId(user.team);
     return user.id && office && team ? ({ and: [
+      active,
       { office: { equals: office } },
       { team: { equals: team } },
       { assignedSalesperson: { equals: String(user.id) } },

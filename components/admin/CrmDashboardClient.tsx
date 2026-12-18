@@ -1218,6 +1218,11 @@ export default function CrmDashboardClient({
                               >
                                 View <LuArrowRight aria-hidden="true" />
                               </Link>
+                              {role === "super-admin" && <button type="button" className="crm-table__action" onClick={async () => {
+                                const reason=window.prompt('Reason for moving this lead to Recycle Bin (at least 10 characters)');
+                                if(!reason)return;
+                                try{const response=await fetch('/api/crm/recycle-bin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tab:'leads',action:'delete',id:row[0],reason})});const data=await response.json();if(!response.ok)throw Error(data.error||'Recycle failed');await refreshLeadRows();}catch(error){setPriorityError(error instanceof Error?error.message:'Recycle failed');}
+                              }}>Move to Recycle Bin</button>}
                             </td>
                           </tr>
                         ))}

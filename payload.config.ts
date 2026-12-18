@@ -841,7 +841,11 @@ export default buildConfig({
     AIKnowledge,
     Media,
     Blogs,
-  ],
+  ].map((collection): CollectionConfig => {
+    const protectedRecords = collection.slug === 'crm-brokers' || collection.slug === 'central-leads' || /(?:enquiries|contact-messages)$/.test(collection.slug);
+    if (!protectedRecords) return collection;
+    return {...collection, access:{...collection.access,delete:()=>false}, hooks:{...collection.hooks,beforeDelete:[() => {throw new Error('Use the CRM Recycle Bin; permanent record deletion is disabled');},...(collection.hooks?.beforeDelete||[])]}};
+  }),
 
   plugins: [
     vercelBlobStorage({

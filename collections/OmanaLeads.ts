@@ -43,7 +43,7 @@ export const OmanaEnquiries: CollectionConfig = {
       "createdAt",
     ],
   },
-  access: { create: privateAccess.create, read: superAdminOnly, update: superAdminOnly, delete: superAdminOnly },
+  access: { create: privateAccess.create, read: superAdminOnly, update: superAdminOnly, delete: privateAccess.delete },
   hooks: {
     beforeChange: [
       ({ context, data, operation, originalDoc }) => {

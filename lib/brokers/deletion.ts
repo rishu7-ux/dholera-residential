@@ -1,7 +1,5 @@
-import type {brokerContext} from './runtime';
 import {isSuperAdmin} from '../crm/access';
 
-type State=NonNullable<Awaited<ReturnType<typeof brokerContext>>>;
 type RecordData=Record<string,unknown>;
 const date=(value:unknown)=>value instanceof Date?value.getTime():typeof value==='string'?Date.parse(value):NaN;
 export class BrokerDeletionBlocked extends Error{}
@@ -73,57 +71,3 @@ export function brokerDocumentCascadeBlocker(broker:RecordData,documents:RecordD
  }
  return null;
 }
-
-export function createInstantBrokerDeletion(loadPolicy:()=>RegisteredBrokerDeletionPolicy|null,loadDocumentPolicy:()=>BrokerDocumentDeletionPolicy|null=approvedBrokerDocumentDeletionPolicy){return async function deleteBrokerImmediately(state:State,id:string,revision:number){
- if(!isSuperAdmin(state.actor)||state.actor.active===false)throw new BrokerDeletionBlocked('Super Admin access required.');
- if(!/^[a-f\d]{24}$/i.test(id)||!Number.isInteger(revision)||revision<0)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
- const brokerId=state.objectId(id),session=state.client.startSession();
- try{return await session.withTransaction(async()=>{
-  const broker=await state.db.collection('crm-brokers').findOne({_id:brokerId,revision},{session});
-  if(!broker)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
-  // Manual broker-linked lead creation locks this same revision in its transaction.
-  // Lock it before reading leads so a concurrent creation cannot be missed.
-  const locked=await state.db.collection('crm-brokers').updateOne({_id:brokerId,revision,status:broker.status},{$inc:{revision:1}},{session});
-  if(locked.modifiedCount!==1)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
-  const privateRecords=await state.db.collection('crm-broker-private').find({broker:{$in:[brokerId,id]}},{session,projection:{legalHold:1,retentionProtected:1,mandatoryRetentionUntil:1,retentionUntil:1}}).toArray();
-  const documentFilter={broker:{$in:[brokerId,id]}};
-  const documents=await state.db.collection('crm-broker-documents').find(documentFilter,{session,projection:{_id:1,office:1,team:1,storageKey:1,encryptionVersion:1,legalHold:1,retentionProtected:1,mandatoryRetentionUntil:1,retentionUntil:1}}).toArray();
-  const leadFilter={broker:{$in:[brokerId,id]}};
-  const leads=await state.db.collection('central-leads').find(leadFilter,{session,projection:{_id:1,broker:1,office:1,team:1,assignedSalesperson:1,brokerInvitedBy:1,legalHold:1,retentionProtected:1,mandatoryRetentionUntil:1,retentionUntil:1}}).toArray();
-  const heldActivity=await state.db.collection('crm-broker-activities').countDocuments({broker:{$in:[brokerId,id]},legalHold:true},{session});
-  if(heldActivity)throw new BrokerDeletionBlocked('Legal hold clearance is required before deletion.');
-  for(const lead of leads){
-   if(String(lead.office??'')!==String(broker.office??'')||String(lead.team??'')!==String(broker.team??''))throw new BrokerDeletionBlocked('A linked lead has a different office or team and requires review.');
-   if((lead.legalHold!=null&&lead.legalHold!==false)||lead.retentionProtected===true)throw new BrokerDeletionBlocked('A linked lead is subject to a legal hold or protected retention.');
-   for(const field of ['mandatoryRetentionUntil','retentionUntil'])if(lead[field]!=null){const until=date(lead[field]);if(!Number.isFinite(until)||until>Date.now())throw new BrokerDeletionBlocked('A linked lead has a mandatory retention restriction.');}
-  }
-  if(leads.length&&await state.db.collection('crm-activities').countDocuments({lead:{$in:leads.map(lead=>lead._id)},legalHold:true},{session}))throw new BrokerDeletionBlocked('A linked lead activity is subject to a legal hold.');
-  const policy=loadPolicy(),documentPolicy=loadDocumentPolicy();
-  const documentBlocked=brokerDocumentCascadeBlocker(broker,documents,policy,documentPolicy);
-  if(documentBlocked)throw new BrokerDeletionBlocked(documentBlocked);
-  for(const privateRecord of privateRecords.length?privateRecords:[null]){
-   // Current lead links are removed below; historical link activities remain
-   // immutable audit evidence and do not prevent an otherwise eligible delete.
-   const blocked=instantBrokerDeletionBlocker(broker,privateRecord,0,0,Date.now(),policy);
-   if(blocked)throw new BrokerDeletionBlocked(blocked);
-  }
-  const termination=['registered','submitted'].includes(String(broker.status));
-  const now=new Date(),actor=state.objectId(String(state.actor.id));
-  for(const lead of leads){
-   const unlinked=await state.db.collection('central-leads').updateOne({_id:lead._id,broker:lead.broker},{$unset:{broker:''},$set:{brokerLastLinkedId:id,brokerLastLinkedCode:String(broker.brokerId||''),brokerLastLinkedName:String(broker.name||''),updatedAt:now}},{session});
-   if(unlinked.modifiedCount!==1)throw new BrokerDeletionBlocked('A linked lead changed. Refresh and try again.');
-   await state.db.collection('crm-activities').insertOne({lead:lead._id,office:lead.office??null,team:lead.team??null,assignedSalesperson:lead.assignedSalesperson,actor,event:'lead-updated',details:{actorRole:'super-admin',changes:[{field:'broker',from:id,to:null}],formerBrokerId:id,formerBrokerCode:String(broker.brokerId||''),formerBrokerName:String(broker.name||''),brokerInvitedBy:lead.brokerInvitedBy?String(lead.brokerInvitedBy):null,reason:'Broker deleted under approved policy; customer lead retained'},createdAt:now,updatedAt:now},{session});
-  }
-  if(leads.length)await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor,actorRole:'super-admin',type:'leads-unlinked',details:{count:leads.length,leadIds:leads.map(lead=>String(lead._id)),reason:'Broker deleted under approved policy'},createdAt:now,updatedAt:now},{session});
-  const deleted=await state.db.collection('crm-brokers').deleteOne({_id:brokerId,revision:revision+1,status:broker.status,legalHold:{$in:[false,null]}},{session});
-  if(deleted.deletedCount!==1)throw new BrokerDeletionBlocked('Broker changed. Refresh and try again.');
-  if(documents.length){const removed=await state.db.collection('crm-broker-documents').deleteMany(documentFilter,{session});if(removed.deletedCount!==documents.length)throw new BrokerDeletionBlocked('Broker documents changed. Refresh and try again.');}
-  await state.db.collection('crm-broker-private').deleteMany({broker:{$in:[brokerId,id]}},{session});
-  if(termination&&!broker.relationshipTerminatedAt){
-   await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor,actorRole:'super-admin',type:'relationship-terminated',details:{reason:'Super Admin confirmed junk, fake or test registration',policyVersion:policy!.version,policyApprovedBy:policy!.approvedBy,policyApprovedAt:policy!.approvedAt},createdAt:now,updatedAt:now},{session});
-  }
-  await state.db.collection('crm-broker-activities').insertOne({broker:brokerId,office:broker.office,team:broker.team,actor,actorRole:'super-admin',type:'broker-deleted',details:{mode:'manual-immediate',unlinkedLeads:leads.length,...(documents.length?{deletedDocuments:documents.length,documentDeletionPolicyVersion:documentPolicy!.version,documentDeletionApprovedBy:documentPolicy!.approvedBy,documentDeletionApprovedAt:documentPolicy!.approvedAt,backupDisposition:documentPolicy!.backupDisposition}:{}),...(termination?{reason:'Super Admin confirmed junk, fake or test registration',policyVersion:policy!.version,policyApprovedBy:policy!.approvedBy,policyApprovedAt:policy!.approvedAt}: {})},createdAt:now,updatedAt:now},{session});
-  return {ok:true};
- });}finally{await session.endSession()}
-}}
-export const deleteBrokerImmediately=createInstantBrokerDeletion(approvedRegisteredBrokerDeletionPolicy);
