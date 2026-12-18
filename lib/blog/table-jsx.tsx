@@ -7,11 +7,17 @@ const width = (value: unknown) =>
 
 export const blogTableJSXConverters: JSXConvertersFunction = ({ defaultConverters }) => ({
   ...defaultConverters,
-  table: ({ node, nodesToJSX }) => (
-    <div className="lexical-table-container" role="region" aria-label="Blog table" tabIndex={0}>
-      <table className="lexical-table"><tbody>{nodesToJSX({ nodes: node.children })}</tbody></table>
-    </div>
-  ),
+  table: ({ node, nodesToJSX }) => {
+    const widths: (number | undefined)[] = Array.isArray(node.colWidths) ? node.colWidths.map(width) : [];
+    return (
+      <div className="lexical-table-container" role="region" aria-label="Blog table" tabIndex={0}>
+        <table className="lexical-table">
+          {widths.length > 0 && <colgroup>{widths.map((value, index) => <col key={index} style={{ width: value }} />)}</colgroup>}
+          <tbody>{nodesToJSX({ nodes: node.children })}</tbody>
+        </table>
+      </div>
+    );
+  },
   tablerow: ({ node, nodesToJSX }) =>
     <tr className="lexical-table-row">{nodesToJSX({ nodes: node.children })}</tr>,
   tablecell: ({ node, nodesToJSX }) => {

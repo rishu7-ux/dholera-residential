@@ -18,6 +18,11 @@ function sanitizeTableAttributes(value: unknown): unknown {
 
   const source = value as Record<string, unknown>;
   const result: Record<string, unknown> = { ...source };
+  if (source.type === "table") {
+    result.colWidths = Array.isArray(source.colWidths)
+      ? source.colWidths.map(safeWidth)
+      : undefined;
+  }
   if (source.type === "tablecell") {
     result.backgroundColor = safeColour(source.backgroundColor);
     result.colSpan = safeSpan(source.colSpan);
@@ -52,8 +57,13 @@ export function renderBlogRichContentHTML(data: SerializedEditorState): string {
     data: safeBlogRichContentTables(data),
     converters: ({ defaultConverters }) => ({
       ...defaultConverters,
-      table: ({ node, nodesToHTML }) =>
-        `<div class="lexical-table-container" role="region" aria-label="Blog table" tabindex="0" style="max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="lexical-table" style="width:max-content;min-width:100%;border-collapse:collapse"><tbody>${nodesToHTML({ nodes: node.children }).join("")}</tbody></table></div>`,
+      table: ({ node, nodesToHTML }) => {
+        const widths: (number | null)[] = Array.isArray(node.colWidths) ? node.colWidths.map(safeWidth) : [];
+        const columns = widths.length
+          ? `<colgroup>${widths.map((value) => `<col${value ? ` style="width:${value}px"` : ""}>`).join("")}</colgroup>`
+          : "";
+        return `<div class="lexical-table-container" role="region" aria-label="Blog table" tabindex="0" style="max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="lexical-table" style="width:max-content;min-width:100%;border-collapse:collapse">${columns}<tbody>${nodesToHTML({ nodes: node.children }).join("")}</tbody></table></div>`;
+      },
       tablerow: ({ node, nodesToHTML }) =>
         `<tr class="lexical-table-row">${nodesToHTML({ nodes: node.children }).join("")}</tr>`,
       tablecell: ({ node, nodesToHTML }) => {

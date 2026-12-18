@@ -25,7 +25,7 @@ const table = (label: string) => ({
     { children: [cell(`${label} header`, { headerState: 2, backgroundColor: "#ffe0c2", width: 180 }), cell("Second header", { headerState: 2 })], direction: null, format: "", indent: 0, type: "tablerow", version: 1 },
     { children: [cell("Merged value", { colSpan: 2, backgroundColor: "#e8f2ff" })], direction: null, format: "", indent: 0, type: "tablerow", version: 1 },
   ],
-  direction: null, format: "", indent: 0, type: "table", version: 1,
+  colWidths: [180, 140], direction: null, format: "", indent: 0, type: "table", version: 1,
 });
 
 const state = (children: unknown[]): SerializedEditorState => ({
@@ -40,18 +40,21 @@ test("multiple formatted tables render as semantic, scrollable HTML with merged 
   assert.match(html, /colspan="2"/);
   assert.match(html, /background-color:#ffe0c2/);
   assert.match(html, /min-width:180px/);
+  assert.match(html, /<colgroup><col style="width:180px"><col style="width:140px"><\/colgroup>/);
   assert.match(html, /overflow-x:auto/);
   assert.match(html, /Between/);
 });
 
 test("malformed table attributes cannot inject HTML or CSS into the feed", () => {
   const injected = table("Unsafe");
+  Object.assign(injected, { colWidths: ["expression(alert(1))", 140] });
   Object.assign(injected.children[0].children[0], {
     backgroundColor: `red\" onmouseover=\"alert(1)`, colSpan: `2\" onclick=\"alert(1)`, width: "expression(alert(1))",
   });
   const html = renderBlogRichContentHTML(state([injected]));
   assert.doesNotMatch(html, /onmouseover|onclick|expression\(|alert\(/);
   assert.doesNotMatch(html, /background-color:red/);
+  assert.match(html, /<colgroup><col><col style="width:140px"><\/colgroup>/);
   assert.equal((html.match(/colspan=/g) ?? []).length, 1, "only the valid merged cell retains its span");
 });
 
@@ -80,6 +83,7 @@ test("React blog renderer receives sanitized tables without changing the source"
   assert.equal(first.backgroundColor, "url(https://example.invalid/tracker)");
   const markup = renderToStaticMarkup(createElement(RichText, { data: safe, converters: blogTableJSXConverters }));
   assert.match(markup, /<table\b/);
+  assert.match(markup, /<colgroup><col style="width:180px"\/><col style="width:140px"\/><\/colgroup>/);
   assert.doesNotMatch(markup, /example\.invalid/);
 });
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHeadlessEditor } from "@lexical/headless";
+import { createEmptyHistoryState, registerHistory } from "@lexical/history";
 import {
   $createTableNodeWithDimensions,
   $deleteTableColumn,
@@ -14,7 +15,7 @@ import {
   TableNode,
   TableRowNode,
 } from "@lexical/table";
-import { $getRoot } from "lexical";
+import { $createParagraphNode, $getRoot, HISTORY_PUSH_TAG, REDO_COMMAND, UNDO_COMMAND } from "lexical";
 
 test("native editor supports table creation, row/column operations, merge, split, styling and reopening", () => {
   const editor = createHeadlessEditor({ nodes: [TableNode, TableRowNode, TableCellNode] });
@@ -66,4 +67,22 @@ test("native editor supports table creation, row/column operations, merge, split
   assert.equal(first.children[0].children[0].backgroundColor, "#ffe0c2");
   assert.equal(first.children[0].children[0].width, 180);
   assert.deepEqual(first.colWidths, [180, 130]);
+});
+
+test("table insertion participates in undo and redo history", async () => {
+  const editor = createHeadlessEditor({ nodes: [TableNode, TableRowNode, TableCellNode] });
+  const unregister = registerHistory(editor, createEmptyHistoryState(), 0);
+  try {
+    editor.update(() => $getRoot().append($createParagraphNode()), { discrete: true });
+    editor.update(() => $getRoot().append($createTableNodeWithDimensions(2, 2)), { discrete: true, tag: HISTORY_PUSH_TAG });
+    assert.equal(editor.getEditorState().toJSON().root.children.length, 2);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(editor.getEditorState().toJSON().root.children.length, 1);
+    editor.dispatchCommand(REDO_COMMAND, undefined);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(editor.getEditorState().toJSON().root.children.length, 2);
+  } finally {
+    unregister();
+  }
 });
