@@ -83,5 +83,11 @@ body:has(.omana-admin-overview) .nav__wrap{align-items:stretch}
 body:has(.omana-admin-overview) .nav-group{width:100%}
 body:has(.omana-admin-overview) .app-header__step-nav-wrapper{display:flex;align-items:center;gap:10px}
 body:has(.omana-admin-overview) .premium-admin-breadcrumb{order:-1}
-body:has(.omana-admin-overview) .app-header__step-nav>.step-nav__home,body:has(.omana-admin-overview) .app-header__step-nav>span{display:none}
+body:has(.omana-admin-overview) .app-header__step-nav>.step-nav__home,body:has(.omana-admin-overview) .app-header__step-nav>span:not(.step-nav__last){display:none}
 @media(max-width:767px){body:has(.omana-admin-overview) .nav__wrap{padding-top:70px}.premium-admin-breadcrumb{gap:4px}body:has(.omana-admin-overview) .app-header__step-nav-wrapper{gap:4px}}
+
+body:has(.omana-admin-overview) .nav a.premium-admin-home{background:#fff0e5!important;color:#ad4700!important;font-weight:750!important}
+body:has(.omana-admin-overview) .premium-admin-brand{padding-left:32px;gap:8px}
+body:has(.omana-admin-overview) .premium-admin-brand img{width:36px;height:38px}
+body:has(.omana-admin-overview) .premium-admin-brand strong{font-size:12px;letter-spacing:.08em}
+@media(max-width:767px){body:has(.omana-admin-overview) .premium-admin-brand{padding-left:5px}}
