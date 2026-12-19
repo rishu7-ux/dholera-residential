@@ -20,3 +20,10 @@ test('in-flight submission cannot be repeated and server errors stay visible in 
  let calls=0;const form=PermanentLeadDeleteForm({...props,confirmation:'DELETE',reason:'SYNTHETIC sufficient reason',busy:true,onConfirm:()=>calls++});form.props.onSubmit({preventDefault(){}});assert.equal(calls,0);
  const html=renderToStaticMarkup(<PermanentLeadDeleteForm {...props} error="Lead changed. Refresh and try again"/>);assert.match(html,/role="alert"/);assert.match(html,/Lead changed/);
 });
+
+test('broker confirmation requires explicit disposable classification and explains link/document blockers',()=>{
+ let calls=0;const base={...props,entity:'broker' as const,confirmation:'DELETE',reason:'SYNTHETIC confirmed reason',onConfirm:()=>calls++};
+ PermanentLeadDeleteForm(base).props.onSubmit({preventDefault(){}});assert.equal(calls,0);
+ PermanentLeadDeleteForm({...base,disposable:true}).props.onSubmit({preventDefault(){}});assert.equal(calls,1);
+ const html=renderToStaticMarkup(<PermanentLeadDeleteForm {...base}/>);assert.match(html,/junk, fake or test broker/);assert.match(html,/linked leads, retained documents/);assert.match(html,/type="checkbox"/);
+});

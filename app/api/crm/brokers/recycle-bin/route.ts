@@ -1,6 +1,6 @@
 import {isSuperAdmin} from '../../../../../lib/crm/access';
 import {brokerContext,privateHeaders as headers,sameOrigin} from '../../../../../lib/brokers/runtime';
-import {BrokerRecycleError,restoreBroker} from '../../../../../lib/brokers/recycle-bin';
+import {BrokerRecycleError,restoreBroker,permanentlyDeleteRecycledBroker} from '../../../../../lib/brokers/recycle-bin';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 export async function GET(request:Request){
  try{
@@ -20,8 +20,9 @@ export async function POST(request:Request){
  try{
   const state=await brokerContext(request);if(!state)return Response.json({error:'Authentication required'},{status:401,headers});
   if(state.actor.active===false||!isSuperAdmin(state.actor))return Response.json({error:'Super Admin access required'},{status:403,headers});
-  const raw=await request.text();if(raw.length>500)return Response.json({error:'Invalid request'},{status:400,headers});
-  const body=JSON.parse(raw);if(body?.action!=='restore'||typeof body.id!=='string')return Response.json({error:'Invalid request'},{status:400,headers});
+  const raw=await request.text();if(raw.length>1200)return Response.json({error:'Invalid request'},{status:400,headers});
+  const body=JSON.parse(raw);if(!['restore','permanent-delete'].includes(body?.action)||typeof body.id!=='string')return Response.json({error:'Invalid request'},{status:400,headers});
+  if(body.action==='permanent-delete')return Response.json(await permanentlyDeleteRecycledBroker(state,body.id,body),{headers});
   return Response.json(await restoreBroker(state,body.id,body.revision),{headers});
- }catch(error){if(error instanceof BrokerRecycleError)return Response.json({error:error.message},{status:409,headers});return Response.json({error:'Restore unavailable'},{status:503,headers});}
+ }catch(error){if(error instanceof BrokerRecycleError)return Response.json({error:error.message},{status:409,headers});return Response.json({error:'Broker action unavailable'},{status:503,headers});}
 }
