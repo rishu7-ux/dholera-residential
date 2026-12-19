@@ -1,4 +1,4 @@
-import {changeLeadRecycleState,LeadRecycleError} from '../../../../lib/crm/recycle-bin';
+import {changeLeadRecycleState,permanentlyDeleteRecycledLead,LeadRecycleError} from '../../../../lib/crm/recycle-bin';
 import {getPayload} from 'payload';
 import config from '../../../../payload.config';
 import {isSuperAdmin} from '../../../../lib/crm/access';
@@ -12,7 +12,11 @@ export async function POST(request:Request){
  try{
   const state=await context(request);if(state.status!==200)return Response.json({error:'Access denied'},{status:state.status,headers});
   const raw=await request.text();if(raw.length>1000)return Response.json({error:'Invalid request'},{status:400,headers});
-  const body=JSON.parse(raw);if(body?.tab!=='leads'||!validId(body.id)||!['delete','restore'].includes(body.action)||body.action==='delete'&&typeof body.reason!=='string')return Response.json({error:'Invalid request'},{status:400,headers});
+  const body=JSON.parse(raw);if(body?.tab!=='leads'||!validId(body.id)||!['delete','restore','permanent-delete'].includes(body.action)||body.action==='delete'&&typeof body.reason!=='string')return Response.json({error:'Invalid request'},{status:400,headers});
+  if(body.action==='permanent-delete'){
+   if(typeof body.confirmation!=='string'||typeof body.reason!=='string'||typeof body.deletedAt!=='string'||typeof body.updatedAt!=='string')return Response.json({error:'Invalid request'},{status:400,headers});
+   return Response.json(await permanentlyDeleteRecycledLead({...state,actor:state.user},body.id,body),{headers});
+  }
   return Response.json(await changeLeadRecycleState({...state,actor:state.user},body.id,body.action,body.reason),{headers});
  }catch(error){if(error instanceof LeadRecycleError)return Response.json({error:error.message},{status:409,headers});return Response.json({error:'Lead action unavailable'},{status:503,headers});}
 }

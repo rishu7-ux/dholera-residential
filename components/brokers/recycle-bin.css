@@ -18,3 +18,5 @@
 .crm-recycle button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:640px){.crm-recycle__tabs{margin:18px 16px;max-width:calc(100% - 32px);width:calc(100% - 32px)}.crm-recycle__tab{min-width:0;flex:1;padding:11px 15px}.crm-recycle__empty{min-height:250px;padding:32px 18px}.crm-recycle__error{margin:16px}}
 @media(prefers-reduced-motion:reduce){.crm-recycle__tab{transition:none}}
+
+.crm-recycle__delete{display:inline-flex;align-items:center;gap:.5rem;margin:.4rem;padding:.75rem 1rem;border:1px solid #dc2626;border-radius:12px;background:#fff;color:#b91c1c;cursor:pointer}.crm-recycle__delete:hover{background:#fef2f2}.crm-recycle__delete:focus-visible{outline:3px solid #dc2626;outline-offset:3px}.crm-recycle__delete:disabled{opacity:.5;cursor:wait}
