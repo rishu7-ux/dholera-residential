@@ -76,3 +76,12 @@ body:has(.omana-admin-overview) .dashboard{padding-top:24px}
 .omana-admin-overview .dholera-stat-card::before{content:none}
 .omana-admin-overview .premium-admin-kpi-icon{color:#b84b00}
 body:has(.omana-admin-overview) .nav .crm-admin-entry:not(:has(svg))::before{content:"";width:18px;height:18px;flex-shrink:0;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m18-13v6m3-3h-6'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3C/svg%3E") center/contain no-repeat}
+
+body:has(.omana-admin-overview) .template-default__wrap{background:#f7f8fa}
+body:has(.omana-admin-overview) .nav__scroll{padding:0}
+body:has(.omana-admin-overview) .nav__wrap{align-items:stretch}
+body:has(.omana-admin-overview) .nav-group{width:100%}
+body:has(.omana-admin-overview) .app-header__step-nav-wrapper{display:flex;align-items:center;gap:10px}
+body:has(.omana-admin-overview) .premium-admin-breadcrumb{order:-1}
+body:has(.omana-admin-overview) .app-header__step-nav>.step-nav__home,body:has(.omana-admin-overview) .app-header__step-nav>span{display:none}
+@media(max-width:767px){body:has(.omana-admin-overview) .nav__wrap{padding-top:70px}.premium-admin-breadcrumb{gap:4px}body:has(.omana-admin-overview) .app-header__step-nav-wrapper{gap:4px}}
