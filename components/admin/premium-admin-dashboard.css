@@ -1,6 +1,6 @@
 /* Root /admin widget only. Shared CMS and CRM screens keep their existing styles. */
-body:has(.omana-admin-overview){--premium-orange:#ff6b00;--premium-text:#171717;--premium-muted:#6b7280;--premium-border:#eaecef;--nav-width:280px;background:#f7f8fa;color:var(--premium-text)}
-body:has(.omana-admin-overview) .template-default{background:#f7f8fa}
+body:has(.omana-admin-overview){--premium-orange:#ff6b00;--premium-tint:#fff0e3;--premium-cream:#fff7f0;--premium-text:#171717;--premium-muted:#6b7280;--premium-border:#eaecef;--nav-width:280px;background:#fffcf9;color:var(--premium-text)}
+body:has(.omana-admin-overview) .template-default{background:#fffcf9}
 body:has(.omana-admin-overview) .nav{background:#fff;border-right:1px solid var(--premium-border)}
 body:has(.omana-admin-overview) .nav__scroll{background:#fff}
 body:has(.omana-admin-overview) .nav__wrap{display:flex;flex-direction:column;gap:3px;padding:22px 14px 30px}
@@ -9,10 +9,10 @@ body:has(.omana-admin-overview) .nav__wrap{display:flex;flex-direction:column;ga
 .premium-admin-brand strong{display:block;font-size:14px;letter-spacing:.09em;font-weight:800;white-space:nowrap}
 .premium-admin-brand small{display:block;color:#b84b00;font-size:10px;font-weight:700;letter-spacing:.18em;margin-top:6px}
 body:has(.omana-admin-overview) .nav :is(.crm-admin-entry,.nav__link,a[href$="-dashboard"],.premium-admin-home){display:flex!important;align-items:center;gap:10px;min-height:42px;box-sizing:border-box;margin:1px 0!important;padding:10px 12px!important;border:1px solid transparent!important;border-radius:10px!important;background:transparent!important;color:#596273!important;font-size:13px;font-weight:550!important;line-height:1.5;text-decoration:none;box-shadow:none;transform:none;transition:background .16s ease,color .16s ease}
-body:has(.omana-admin-overview) .nav :is(.crm-admin-entry,.nav__link,a[href$="-dashboard"],.premium-admin-home):hover{background:#fff7f0!important;color:#ad4700!important;transform:none}
+body:has(.omana-admin-overview) .nav :is(.crm-admin-entry,.nav__link,a[href$="-dashboard"],.premium-admin-home):hover{background:var(--premium-cream)!important;color:#ad4700!important;transform:none}
 body:has(.omana-admin-overview) .nav :is(a,button):focus-visible,.omana-admin-overview :is(a,button,[tabindex]):focus-visible{outline:3px solid #ffb87f;outline-offset:3px}
 body:has(.omana-admin-overview) .nav svg{width:18px;height:18px;flex-shrink:0}
-body:has(.omana-admin-overview) .nav .premium-admin-home{order:-1;position:relative;background:#fff0e5!important;color:#ad4700!important;font-weight:750!important;margin-bottom:12px!important}
+body:has(.omana-admin-overview) .nav .premium-admin-home{order:-1;position:relative;background:var(--premium-tint)!important;color:#ad4700!important;font-weight:750!important;margin-bottom:12px!important}
 body:has(.omana-admin-overview) .premium-admin-home::after{content:"";position:absolute;right:0;top:10px;bottom:10px;width:3px;border-radius:3px;background:#ff6b00}
 body:has(.omana-admin-overview) .nav-group{margin-top:16px}
 body:has(.omana-admin-overview) .nav-group__toggle{padding:10px 12px;color:#6b7280;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
@@ -26,7 +26,7 @@ body:has(.omana-admin-overview) .app-header__step-nav>.step-nav__home{display:no
 .premium-admin-breadcrumb svg{width:14px;color:#9ca3af}
 .premium-admin-breadcrumb [aria-current]{color:#171717;font-weight:700}
 .premium-admin-profile{display:flex;align-items:center;gap:10px;text-decoration:none;margin-right:12px;min-width:0;color:#171717}
-.premium-admin-profile__icon{display:grid;place-items:center;width:40px;height:40px;background:#fff7f0;color:#b84b00;border-radius:50%;flex-shrink:0}
+.premium-admin-profile__icon{display:grid;place-items:center;width:40px;height:40px;background:var(--premium-tint);color:var(--premium-orange);border-radius:50%;flex-shrink:0}
 .premium-admin-profile__icon svg{width:20px;height:20px}
 .premium-admin-profile strong,.premium-admin-profile small{display:block;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .premium-admin-profile strong{font-size:13px;font-weight:700}
@@ -39,7 +39,7 @@ body:has(.omana-admin-overview) .dashboard{padding-top:24px}
 .omana-admin-overview .dholera-dashboard__eyebrow{color:#ad4700;font-size:10px;font-weight:750;letter-spacing:.18em;margin:0 0 14px}
 .omana-admin-overview .dholera-dashboard__hero h1{color:#171717;font-size:clamp(28px,2.6vw,40px);line-height:1.18;letter-spacing:-.045em;font-weight:750;margin:0 0 12px}
 .omana-admin-overview .dholera-dashboard__hero-content>div>span{color:#6b7280;font-size:14px;line-height:1.7}
-.omana-admin-overview .dholera-dashboard__hero-total{display:grid;grid-template-columns:auto auto;align-items:center;gap:4px 12px;min-width:155px;text-align:left;background:#fff;border:1px solid #eaecef;border-radius:14px;padding:16px 20px;color:#171717}
+.omana-admin-overview .dholera-dashboard__hero-total{display:grid;grid-template-columns:auto auto;align-items:center;gap:4px 12px;min-width:155px;text-align:left;background:var(--premium-tint);border:1px solid #eaecef;border-radius:14px;padding:16px 20px;color:#171717}
 .omana-admin-overview .dholera-dashboard__hero-total svg{grid-row:span 2;color:#ff6b00;width:24px;height:24px}
 .omana-admin-overview .dholera-dashboard__hero-total span{color:#6b7280;font-size:11px}
 .omana-admin-overview .dholera-dashboard__hero-total strong{color:#171717;font-size:25px;line-height:1.2;font-weight:750}
@@ -48,7 +48,7 @@ body:has(.omana-admin-overview) .dashboard{padding-top:24px}
 .omana-admin-overview .dholera-stat-card:hover{transform:translateY(-2px);border-color:#ffd0ac;box-shadow:0 8px 24px #17171708}
 .omana-admin-overview .dholera-stat-card__top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 13px}
 .omana-admin-overview .dholera-stat-card__top>span:first-child{font-size:12px;color:#6b7280;font-weight:600;letter-spacing:0;text-transform:none}
-.premium-admin-kpi-icon{display:grid;place-items:center;width:34px;height:34px;background:#fff7f0;border-radius:10px;color:#b84b00;flex-shrink:0}
+.premium-admin-kpi-icon{display:grid;place-items:center;width:34px;height:34px;background:var(--premium-tint);border-radius:10px;color:var(--premium-orange);flex-shrink:0}
 .premium-admin-kpi-icon svg{width:18px;height:18px}
 .omana-admin-overview .dholera-stat-card>strong{display:block;font-size:35px;line-height:1.15;font-weight:750;letter-spacing:-.04em;color:#171717;margin:0 0 18px}
 .omana-admin-overview .dholera-stat-card__footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:0;padding:0;margin:0}
@@ -59,25 +59,25 @@ body:has(.omana-admin-overview) .dashboard{padding-top:24px}
 .omana-admin-overview .dholera-dashboard-section__header{padding:24px 26px;border-bottom:1px solid #eaecef}
 .omana-admin-overview .dholera-dashboard-section__header p{color:#ad4700;font-size:9px;letter-spacing:.16em;margin:0 0 8px}
 .omana-admin-overview .dholera-dashboard-section__header h2{color:#171717;font-size:19px;font-weight:700;letter-spacing:-.02em;margin:0}
-.omana-admin-overview .dholera-dashboard-section__header>a{background:#fff7f0;color:#ad4700;border:1px solid #ffe3cc;border-radius:9px;padding:9px 13px;font-size:11px;font-weight:650;box-shadow:none}
-.omana-admin-overview .dholera-dashboard-section__header>a:hover{background:#ffecdc;color:#8a3900;transform:none}
+.omana-admin-overview .dholera-dashboard-section__header>a{background:var(--premium-cream);color:#ad4700;border:1px solid #ffe3cc;border-radius:9px;padding:9px 13px;font-size:11px;font-weight:650;box-shadow:none}
+.omana-admin-overview .dholera-dashboard-section__header>a:hover{background:var(--premium-tint);color:#8a3900;transform:none}
 .omana-admin-overview .dholera-table{min-width:620px;border-radius:0}
-.omana-admin-overview .dholera-table th{background:#fafbfc;color:#6b7280;font-size:10px;letter-spacing:.09em;padding:15px 24px}
+.omana-admin-overview .dholera-table th{background:var(--premium-cream);color:#6b7280;font-size:10px;letter-spacing:.09em;padding:15px 24px}
 .omana-admin-overview .dholera-table td{border-top:1px solid #f0f1f3;color:#6b7280;font-size:12px;padding:20px 24px}
 .omana-admin-overview .dholera-table td strong{color:#171717;font-weight:650}
-.omana-admin-overview .dholera-table tbody tr:hover{background:#fffaf6}
+.omana-admin-overview .dholera-table tbody tr:hover{background:var(--premium-cream)}
 .omana-admin-overview .dholera-status{font-size:10px;padding:5px 10px;font-weight:600}
-.omana-admin-overview .dholera-status--new{color:#a34400;background:#fff1e6}
+.omana-admin-overview .dholera-status--new{color:#a34400;background:var(--premium-tint)}
 @media(min-width:1440px){.omana-admin-overview .dholera-stats-grid{gap:22px}.omana-admin-overview .dholera-stat-card{padding:26px}}
 @media(max-width:1100px){.omana-admin-overview .dholera-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.premium-admin-profile strong{max-width:120px}.omana-admin-overview .dholera-dashboard__hero-total{min-width:135px}}
 @media(max-width:767px){body:has(.omana-admin-overview) .app-header{min-height:64px}.premium-admin-brand{margin-bottom:18px}.premium-admin-profile{margin-right:0}.premium-admin-profile>span:last-child{display:none}.premium-admin-profile__icon{width:34px;height:34px}.premium-admin-breadcrumb{gap:6px;font-size:11px}.omana-admin-overview{padding-top:0}.omana-admin-overview .dholera-dashboard__hero-content{align-items:flex-start}.omana-admin-overview .dholera-dashboard__hero h1{font-size:28px}.omana-admin-overview .dholera-dashboard__hero-content>div>span{font-size:12px}.omana-admin-overview .dholera-dashboard__hero-total{min-width:0;padding:12px;gap:3px 8px}.omana-admin-overview .dholera-dashboard__hero-total strong{font-size:22px}.omana-admin-overview .dholera-dashboard__hero-total svg{width:19px}.omana-admin-overview .dholera-stats-grid{gap:12px}.omana-admin-overview .dholera-stat-card{padding:18px;min-height:155px}.omana-admin-overview .dholera-dashboard-section__header{padding:20px}.omana-admin-overview .dholera-stat-card__footer p{font-size:10px}}
 @media(max-width:480px){.omana-admin-overview .dholera-dashboard__hero-content{flex-direction:column;gap:18px}.omana-admin-overview .dholera-dashboard__hero-total{display:flex;gap:10px;width:100%;box-sizing:border-box;padding:12px 16px}.omana-admin-overview .dholera-dashboard__hero-total strong{margin-left:auto}.omana-admin-overview .dholera-stat-card{padding:14px}.omana-admin-overview .dholera-stat-card__top{gap:4px}.omana-admin-overview .dholera-stat-card__top>span:first-child{font-size:11px}.premium-admin-kpi-icon{width:27px;height:27px}.omana-admin-overview .dholera-stat-card__footer{align-items:flex-start}.omana-admin-overview .dholera-stat-card>strong{font-size:30px}.omana-admin-overview .dholera-dashboard-section__header{gap:12px}}
 @media(prefers-reduced-motion:reduce){body:has(.omana-admin-overview) .nav a,.omana-admin-overview .dholera-stat-card{transition:none;transform:none}}
 .omana-admin-overview .dholera-stat-card::before{content:none}
-.omana-admin-overview .premium-admin-kpi-icon{color:#b84b00}
+.omana-admin-overview .premium-admin-kpi-icon{color:var(--premium-orange)}
 body:has(.omana-admin-overview) .nav .crm-admin-entry:not(:has(svg))::before{content:"";width:18px;height:18px;flex-shrink:0;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m18-13v6m3-3h-6'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3C/svg%3E") center/contain no-repeat}
 
-body:has(.omana-admin-overview) .template-default__wrap{background:#f7f8fa}
+body:has(.omana-admin-overview) .template-default__wrap{background:#fffcf9}
 body:has(.omana-admin-overview) .nav__scroll{padding:0}
 body:has(.omana-admin-overview) .nav__wrap{align-items:stretch}
 body:has(.omana-admin-overview) .nav-group{width:100%}
@@ -86,8 +86,12 @@ body:has(.omana-admin-overview) .premium-admin-breadcrumb{order:-1}
 body:has(.omana-admin-overview) .app-header__step-nav>.step-nav__home,body:has(.omana-admin-overview) .app-header__step-nav>span:not(.step-nav__last){display:none}
 @media(max-width:767px){body:has(.omana-admin-overview) .nav__wrap{padding-top:70px}.premium-admin-breadcrumb{gap:4px}body:has(.omana-admin-overview) .app-header__step-nav-wrapper{gap:4px}}
 
-body:has(.omana-admin-overview) .nav a.premium-admin-home{background:#fff0e5!important;color:#ad4700!important;font-weight:750!important}
+body:has(.omana-admin-overview) .nav a.premium-admin-home{background:var(--premium-tint)!important;color:#ad4700!important;font-weight:750!important}
 body:has(.omana-admin-overview) .premium-admin-brand{padding-left:32px;gap:8px}
 body:has(.omana-admin-overview) .premium-admin-brand img{width:36px;height:38px}
 body:has(.omana-admin-overview) .premium-admin-brand strong{font-size:12px;letter-spacing:.08em}
 @media(max-width:767px){body:has(.omana-admin-overview) .premium-admin-brand{padding-left:5px}}
+
+/* Warm accents remain inside the root overview, including native sidebar controls. */
+body:has(.omana-admin-overview) .nav-group__toggle:hover{background:var(--premium-cream);border-radius:10px;color:#171717}
+body:has(.omana-admin-overview) .premium-admin-home svg{color:var(--premium-orange)}
