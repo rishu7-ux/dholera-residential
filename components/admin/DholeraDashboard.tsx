@@ -1,5 +1,8 @@
 import type { WidgetServerProps } from "payload";
 import Link from "next/link";
+import {LuUsersRound,LuCalendarDays,LuInbox,LuMessagesSquare,LuArrowUpRight,LuActivity} from "react-icons/lu";
+import PremiumAdminChrome from "./PremiumAdminChrome";
+import "./premium-admin-dashboard.css";
 import { isSuperAdmin } from "../../lib/crm/access";
 
 /* =========================================================
@@ -187,7 +190,8 @@ export default async function DholeraDashboard({
   ========================================================= */
 
   return (
-    <div className="dholera-dashboard">
+    <div className="dholera-dashboard omana-admin-overview">
+      <PremiumAdminChrome name={String((req.user as {name?:string})?.name||'Account')} role={req.user?.role==='super-admin'?'Super Admin':req.user?.role==='team-leader'?'Team Leader':req.user?.role==='salesperson'?'Salesperson':'Administrator'}/>
       {/* =====================================================
           HERO
       ===================================================== */}
@@ -196,20 +200,21 @@ export default async function DholeraDashboard({
         <div className="dholera-dashboard__hero-content">
           <div>
             <p className="dholera-dashboard__eyebrow">
-              DHOLERA ADMIN
+              DHOLERA ADMIN · OMANA PROJECTS
             </p>
 
             <h1>
-              Dashboard
+              Dashboard Overview
             </h1>
 
             <span>
               Manage enquiries, contact messages
-              and website content from one place.
+              and website activity from one place.
             </span>
           </div>
 
           <div className="dholera-dashboard__hero-total">
+            <LuActivity aria-hidden="true"/>
             <span>
               Total Activity
             </span>
@@ -227,6 +232,7 @@ export default async function DholeraDashboard({
 
       <section className="dholera-stats-grid">
         <StatCard
+          icon={<LuUsersRound aria-hidden="true"/>}
           title="Total Leads"
           value={totalLeads}
           subtitle="All property enquiries"
@@ -234,6 +240,7 @@ export default async function DholeraDashboard({
         />
 
         <StatCard
+          icon={<LuCalendarDays aria-hidden="true"/>}
           title="Today's Leads"
           value={todayLeads}
           subtitle="Leads received today"
@@ -241,6 +248,7 @@ export default async function DholeraDashboard({
         />
 
         <StatCard
+          icon={<LuInbox aria-hidden="true"/>}
           title="New Leads"
           value={newLeads}
           subtitle="Waiting for follow-up"
@@ -248,6 +256,7 @@ export default async function DholeraDashboard({
         />
 
         <StatCard
+          icon={<LuMessagesSquare aria-hidden="true"/>}
           title="Contact Messages"
           value={contactMessages}
           subtitle="Contact form submissions"
@@ -264,15 +273,15 @@ export default async function DholeraDashboard({
         title="Recent Enquiries"
         href="/admin/collections/enquiries"
       >
-        <div className="dholera-table-wrapper">
+        <div className="dholera-table-wrapper" role="region" aria-label="Recent enquiries table" tabIndex={0}>
           <table className="dholera-table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Property</th>
-                <th>Status</th>
-                <th>Date</th>
+                <th scope="col">Name</th>
+                <th scope="col">Phone</th>
+                <th scope="col">Property</th>
+                <th scope="col">Status</th>
+                <th scope="col">Date</th>
               </tr>
             </thead>
 
@@ -331,15 +340,15 @@ export default async function DholeraDashboard({
         title="Recent Contact Messages"
         href="/admin/collections/contact-messages"
       >
-        <div className="dholera-table-wrapper">
+        <div className="dholera-table-wrapper" role="region" aria-label="Recent contact messages table" tabIndex={0}>
           <table className="dholera-table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Budget</th>
-                <th>Status</th>
-                <th>Date</th>
+                <th scope="col">Name</th>
+                <th scope="col">Phone</th>
+                <th scope="col">Budget</th>
+                <th scope="col">Status</th>
+                <th scope="col">Date</th>
               </tr>
             </thead>
 
@@ -403,7 +412,9 @@ function StatCard({
   value,
   subtitle,
   href,
+  icon,
 }: {
+  icon: React.ReactNode;
   title: string;
   value: number;
   subtitle: string;
@@ -419,7 +430,7 @@ function StatCard({
           {title}
         </span>
 
-        <div className="dholera-stat-dot" />
+        <span className="premium-admin-kpi-icon">{icon}</span>
       </div>
 
       <strong>
@@ -432,7 +443,7 @@ function StatCard({
         </p>
 
         <span>
-          View →
+          View <LuArrowUpRight aria-hidden="true"/>
         </span>
       </div>
     </a>
