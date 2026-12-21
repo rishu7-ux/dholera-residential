@@ -54,6 +54,11 @@ export default function RootLayout({
             gtag('config', 'G-Q8W2X80N34');
           `}
         </Script>
+        <Script
+          async
+          src="https://www.googletagmanager.com/gtm.js?id=GTM-KVQTHX4T"
+          strategy="afterInteractive"
+        />
 
         {children}
         <Analytics />
