@@ -1,4 +1,5 @@
 import { totalmem } from "node:os";
+import { validateMongoTestTarget } from "./mongodb-test-target";
 
 const STAGING_PROJECT_ID = "prj_Xs3h7xDAvKP59ohOmeWd4Ht2wxlj";
 const MASTER_PREVIEW_PROJECT_ID = "prj_BaMZLgjsftAewYTezNLEV0zG5v7A";
@@ -6,6 +7,7 @@ const STAGING_PROJECT_IDS = new Set([STAGING_PROJECT_ID, MASTER_PREVIEW_PROJECT_
 const STAGING_HOST = "cluster0.zshxfui.mongodb.net";
 const STAGING_DATABASE = "omana-phase5-crm-stage-20261017a";
 const STAGING_USERNAME = "noida_stage_app";
+const POPUP_TEST_USERNAME = "rishu_db_user";
 
 const ALLOWED_OPTIONS = new Set(["authsource", "retrywrites", "w", "appname", "tls"]);
 
@@ -29,6 +31,40 @@ export function prepareNoidaLocalStagingEnvironment(env: StagingEnvironment): St
 export function resolveNoidaStagingMongoUri(env: StagingEnvironment): string | undefined {
   if (env.NOIDA_DISPOSABLE_LOCAL_MODE !== undefined || env.NOIDA_DISPOSABLE_LOCAL_BIND !== undefined) {
     throw new Error("Disposable local CRM mode is excluded from the Production release");
+  }
+  if (env.OMANA_POPUP_TEST_MODE !== undefined) {
+    if (
+      env.OMANA_POPUP_TEST_MODE !== "1" ||
+      env.VERCEL !== "1" ||
+      env.VERCEL_ENV !== "preview" ||
+      env.VERCEL_PROJECT_ID !== MASTER_PREVIEW_PROJECT_ID ||
+      env.NOIDA_LOCAL_STAGING_MODE !== undefined ||
+      env.NOIDA_STAGING_MODE !== undefined ||
+      env.NOIDA_STAGING_PROJECT_ID !== undefined ||
+      env.NOIDA_SMTP_DELIVERY_ENABLED !== "0" ||
+      env.CRM_EMAIL_NOTIFICATIONS_ENABLED !== "0" ||
+      env.NOIDA_ASSIGNMENT_EMAIL_ENABLED !== "0" ||
+      env.BROKER_EMAIL_DELIVERY_ENABLED !== "0" ||
+      env.PAYLOAD_DROP_DATABASE !== undefined ||
+      env.NODE_TLS_REJECT_UNAUTHORIZED === "0" ||
+      !env.PAYLOAD_SECRET || env.PAYLOAD_SECRET.length < 32 ||
+      !env.OMANA_INGEST_SECRET || env.OMANA_INGEST_SECRET.length < 32
+    ) {
+      throw new Error("Omana popup TEST requires the isolated Preview identity and disabled outbound delivery");
+    }
+    const { uri } = validateMongoTestTarget(env.MONGODB_URI);
+    const parsed = new URL(uri);
+    const username = decodeURIComponent(parsed.username);
+    const password = decodeURIComponent(parsed.password);
+    if (
+      username !== POPUP_TEST_USERNAME ||
+      !password ||
+      /[<>]/.test(password) ||
+      /^(?:placeholder|change-?me|your[-_].*|password)$/i.test(password)
+    ) {
+      throw new Error("Omana popup TEST requires the approved TEST database user");
+    }
+    return uri;
   }
   if (env.NOIDA_LOCAL_STAGING_MODE !== undefined) {
     if (env.NOIDA_LOCAL_STAGING_MODE !== "1") {
