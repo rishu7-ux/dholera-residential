@@ -72,7 +72,7 @@ export const CentralLeads: CollectionConfig = {
   admin: {
     useAsTitle: "name",
     group: "Sales CRM",
-    defaultColumns: ["name", "phone", "website", "source", "assignedSalesperson", "status", "priority", "notes", "updatedAt", "createdAt"],
+    defaultColumns: ["name", "phone", "leadSource", "website", "formType", "source", "assignedSalesperson", "status", "priority", "notes", "updatedAt", "createdAt"],
   },
   access: {
     create: superAdminOnly,
@@ -149,6 +149,10 @@ export const CentralLeads: CollectionConfig = {
     { name: "broker", type: "relationship", relationTo: "crm-brokers", index: true, admin: { readOnly: true }, access: { create: () => false, update: () => false } },
     { name: "brokerInvitedBy", type: "relationship", relationTo: "users", admin: { readOnly: true }, access: { create: () => false, update: () => false } },
     { name: "source", type: "text", required: true, access: { update: superAdminField } },
+    { name: "leadSource", label: "Lead Source", type: "text", access: { update: superAdminField } },
+    { name: "sourceWebsite", label: "Source Website", type: "text", access: { update: superAdminField } },
+    { name: "formType", label: "Form Type", type: "text", access: { update: superAdminField } },
+    { name: "submittedAt", label: "Submitted At", type: "date", access: { update: superAdminField } },
     { name: "project", type: "text", access: { update: superAdminField } },
     { name: "message", type: "textarea", access: { update: superAdminField } },
     { name: "budget", type: "text", access: { update: superAdminField } },

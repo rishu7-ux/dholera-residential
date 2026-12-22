@@ -14,6 +14,10 @@ export type CentralLeadInput = {
   project?: string;
   message?: string;
   budget?: string;
+  leadSource?: string;
+  sourceWebsite?: string;
+  formType?: string;
+  submittedAt?: string;
   page?: string;
   consent: boolean;
   idempotencyKey?: string;

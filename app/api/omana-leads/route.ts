@@ -126,11 +126,26 @@ const chatbotEnquirySchema = z.object({
   referrer: z.string().trim().max(1000).optional().default(""),
 });
 
+const popupEnquirySchema = z.object({
+  type: z.literal("popup-enquiry"),
+  name: chatbotName,
+  email: optionalEmail,
+  phone: indianMobile,
+  interest: z.enum(["Residential Plot", "Industrial Plot", "Commercial Plot", "Investment Consultation"]),
+  budget: z.string().trim().max(160).optional().default(""),
+  message: z.string().trim().max(2000).optional().default(""),
+  page: z.string().trim().startsWith("/").max(240),
+  source: z.literal("omana-popup-enquiry"),
+  consent: z.literal(true),
+  idempotencyKey: z.string().uuid(),
+}).strict();
+
 const leadSchema = z.discriminatedUnion("type", [
   enquirySchema,
   contactSchema,
   googleAdsSchema,
   chatbotEnquirySchema,
+  popupEnquirySchema,
 ]);
 
 function isAuthorized(request: Request) {
@@ -184,6 +199,7 @@ export async function POST(request: Request) {
 
   try {
     const data = result.data;
+    const popupSubmittedAt = data.type === "popup-enquiry" ? new Date().toISOString() : undefined;
 
     const centralInput = {
       name: data.name,
@@ -195,17 +211,21 @@ export async function POST(request: Request) {
           ? "chatbot" as const
           : data.type === "google-ads-enquiry"
             ? "google-ads" as const
-            : data.type,
+            : data.type === "popup-enquiry" ? "enquiry" as const : data.type,
       source: data.source,
-      project: data.selectedProject,
+      project: data.type === "popup-enquiry" ? data.interest : data.selectedProject,
       message: data.type === "ai-chatbot-enquiry" ? data.requirement : data.message,
-      budget: data.type === "ai-chatbot-enquiry" ? data.budget : undefined,
+      budget: data.type === "ai-chatbot-enquiry" || data.type === "popup-enquiry" ? data.budget : undefined,
       page: data.page,
       consent: data.consent,
       idempotencyKey:
-        data.type === "ai-chatbot-enquiry"
+        data.type === "ai-chatbot-enquiry" || data.type === "popup-enquiry"
           ? data.idempotencyKey
           : request.headers.get("x-idempotency-key") || undefined,
+      leadSource: data.type === "popup-enquiry" ? "Omana Projects" : undefined,
+      sourceWebsite: data.type === "popup-enquiry" ? "omanaprojects.com" : undefined,
+      formType: data.type === "popup-enquiry" ? "Popup Enquiry" : undefined,
+      submittedAt: popupSubmittedAt,
       attribution:
         data.type === "ai-chatbot-enquiry" || data.type === "google-ads-enquiry"
           ? {
@@ -314,6 +334,16 @@ export async function POST(request: Request) {
         gclid: data.gclid, gbraid: data.gbraid, wbraid: data.wbraid,
         referrer: data.referrer, consent: data.consent,
       } };
+    } else if (data.type === "popup-enquiry") {
+      legacy = { collection: "omana-enquiries", data: {
+        name: data.name, email: data.email || undefined, phone: data.phone,
+        selectedProject: data.interest, selectedProjectSlug: "",
+        budget: data.budget, message: data.message, page: data.page,
+        source: data.source, leadSource: "Omana Projects",
+        sourceWebsite: "omanaprojects.com", formType: "Popup Enquiry",
+        submittedAt: popupSubmittedAt, consent: data.consent,
+        idempotencyKey: data.idempotencyKey,
+      } };
     } else if (data.type === "enquiry") {
       legacy = { collection: "omana-enquiries", data: {
         name: data.name, email: data.email, phone: data.phone,
@@ -376,7 +406,11 @@ export async function POST(request: Request) {
       { status: 201, headers: NO_STORE_HEADERS },
     );
   } catch (error) {
-    console.error("Omana lead ingestion failed", error);
+    if (result.data.type === "popup-enquiry") {
+      console.error("Omana popup lead ingestion failed", error instanceof Error ? error.name : "unknown");
+    } else {
+      console.error("Omana lead ingestion failed", error);
+    }
     return Response.json(
       { success: false, message: "Failed to save lead" },
       { status: 500, headers: NO_STORE_HEADERS },
