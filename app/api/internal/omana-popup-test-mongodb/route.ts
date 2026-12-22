@@ -33,8 +33,19 @@ export async function GET() {
       tls: connection.getClient().options.tls === true,
       collectionCount: collections.length,
     }, { status: ping.ok === 1 ? 200 : 503, headers });
-  } catch {
-    return Response.json({ success: false, message: "TEST database check failed" }, { status: 503, headers });
+  } catch (error) {
+    const failure = error as Error & {
+      code?: string | number;
+      reason?: { servers?: Map<string, { error?: { name?: string; code?: string | number } }> };
+    };
+    const serverErrors = [...(failure.reason?.servers?.values() ?? [])]
+      .map((server) => ({ name: server.error?.name ?? "unknown", code: String(server.error?.code ?? "") }));
+    return Response.json({
+      success: false,
+      errorName: failure.name ?? "unknown",
+      errorCode: String(failure.code ?? ""),
+      serverErrors,
+    }, { status: 503, headers });
   } finally {
     await connection?.close().catch(() => undefined);
   }
