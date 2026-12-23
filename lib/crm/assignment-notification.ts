@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { metaLeadEmailAllowed } from "./meta-notification-gate";
 
 type Db = NonNullable<typeof mongoose.connection.db>;
 type ObjectId = mongoose.Types.ObjectId;
@@ -99,7 +100,7 @@ export async function dispatchOneAssignmentNotification(
   const job = await collection.findOne({ status: "queued", kind: { $exists: false }, createdAt: { $gte: options.startAt } }, { sort: { createdAt: 1 } });
   if (!job) return "empty";
   const [lead, salesperson] = await Promise.all([
-    db.collection("central-leads").findOne({ _id: job.lead, deletedAt: {$exists:false} }, { projection: { assignedSalesperson: 1, office: 1, team: 1, name: 1, phone: 1, email: 1, project: 1, message: 1 } }),
+    db.collection("central-leads").findOne({ _id: job.lead, deletedAt: {$exists:false} }, { projection: { assignedSalesperson: 1, office: 1, team: 1, name: 1, phone: 1, email: 1, project: 1, message: 1, leadType: 1 } }),
     db.collection("users").findOne({ _id: job.salesperson }, { projection: { role: 1, active: 1, email: 1, name: 1, office: 1, team: 1, salespersonType: 1 } }),
   ]);
   const validScope = salesperson?.salespersonType === "individual"
@@ -111,6 +112,11 @@ export async function dispatchOneAssignmentNotification(
       typeof salesperson.email !== "string" || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(salesperson.email)) {
     await collection.updateOne({ _id: job._id, status: "queued" },
       { $set: { status: "blocked", failureCode: "invalid-assignee", updatedAt: new Date() } });
+    return "blocked";
+  }
+  if (!metaLeadEmailAllowed(lead.leadType)) {
+    await collection.updateOne({ _id: job._id, status: "queued" },
+      { $set: { status: "blocked", failureCode: "meta-notifications-disabled", updatedAt: new Date() } });
     return "blocked";
   }
   const message = assignmentEmail({

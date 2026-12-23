@@ -4,6 +4,10 @@
     {
       "path": "/api/crm/assignment-notifications",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/meta/worker",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

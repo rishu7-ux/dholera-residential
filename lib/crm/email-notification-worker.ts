@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 
 import { assignmentEmail, assignmentSource, ASSIGNMENT_OUTBOX, crmDashboardURL, queueAssignmentNotification } from "./assignment-notification";
+import { activeEmailLeadFilter, metaLeadEmailAllowed } from "./meta-notification-gate";
 
 type Db = NonNullable<typeof mongoose.connection.db>;
 type ObjectId = mongoose.Types.ObjectId;
@@ -87,6 +88,7 @@ export async function prepareCrmEmailJobs(db: Db, startAt: Date, now = new Date(
 
   const dueLeads = await db.collection("central-leads").find({
     deletedAt: {$exists:false},
+    ...activeEmailLeadFilter(),
     nextFollowUpAt: { $gte: startAt, $lte: new Date(now.getTime() + 24 * HOUR) },
     assignedSalesperson: { $exists: true, $ne: null },
     status: { $nin: ["converted", "lost"] },
@@ -151,13 +153,16 @@ export async function prepareAssignmentActivityJob(
   if (activity.event === "assigned") {
     const current = await db.collection("central-leads").findOne({ _id: lead, deletedAt: {$exists:false} },
       { projection: { assignedSalesperson: 1, website: 1, leadType: 1, source: 1 } });
-    if (!current || !sameId(current.assignedSalesperson, salesperson)) return;
+    if (!current || !sameId(current.assignedSalesperson, salesperson) || !metaLeadEmailAllowed(current.leadType)) return;
     await queueAssignmentNotification(db, {
       lead, salesperson,
       source: assignmentSource(String(current.website || ""), String(current.leadType || ""), String(current.source || "")),
       assignedAt: date(activity.createdAt) || now,
     });
   } else if (activity.event === "reassigned") {
+    const current = await db.collection("central-leads").findOne({ _id: lead, deletedAt: {$exists:false} },
+      { projection: { leadType: 1 } });
+    if (!current || !metaLeadEmailAllowed(current.leadType)) return;
     await enqueue(db, {
       _id: `crm-email:activity:${String(activity._id)}`,
       kind: "reassignment", lead, salesperson, runAt: date(activity.createdAt) || now,
@@ -200,9 +205,9 @@ export async function dispatchOneCrmEmailJob(
         !job.windowStart || !job.windowEnd || !job.summaryDate) return blocked("invalid-team-summary-recipient");
       const scope = { office: job.office, team: job.team };
       const [created, assigned, overdue] = await Promise.all([
-        db.collection("central-leads").countDocuments({ deletedAt: {$exists:false}, ...scope, createdAt: { $gte: job.windowStart, $lt: job.windowEnd } }),
-        db.collection("central-leads").countDocuments({ deletedAt: {$exists:false}, ...scope, assignedAt: { $gte: job.windowStart, $lt: job.windowEnd } }),
-        db.collection("central-leads").countDocuments({ deletedAt: {$exists:false}, ...scope, nextFollowUpAt: { $lt: now }, status: { $nin: ["converted", "lost"] } }),
+        db.collection("central-leads").countDocuments({ deletedAt: {$exists:false}, ...activeEmailLeadFilter(), ...scope, createdAt: { $gte: job.windowStart, $lt: job.windowEnd } }),
+        db.collection("central-leads").countDocuments({ deletedAt: {$exists:false}, ...activeEmailLeadFilter(), ...scope, assignedAt: { $gte: job.windowStart, $lt: job.windowEnd } }),
+        db.collection("central-leads").countDocuments({ deletedAt: {$exists:false}, ...activeEmailLeadFilter(), ...scope, nextFollowUpAt: { $lt: now }, status: { $nin: ["converted", "lost"] } }),
       ]);
       const officeName = safeName(office.name, String(office.code || "CRM office"));
       const text = `${officeName} CRM summary for ${job.summaryDate}\nNew leads: ${created}\nAssignments: ${assigned}\nOverdue follow-ups: ${overdue}\n\nView your team dashboard: ${crmDashboardURL(options.dashboardURL)}?office=${encodeURIComponent(String(office.code || "").trim().toLowerCase())}`;
@@ -220,6 +225,7 @@ export async function dispatchOneCrmEmailJob(
         : sameId(lead?.office,salesperson?.office) && sameId(lead?.team,salesperson?.team);
       if (!lead || !salesperson || salesperson.role !== "salesperson" || salesperson.active !== true ||
         !sameId(lead.assignedSalesperson, job.salesperson) || !validScope || !validEmail(salesperson.email)) return blocked("invalid-current-assignee");
+      if (!metaLeadEmailAllowed(lead.leadType)) return blocked("meta-notifications-disabled");
       const dueAt = date(lead.nextFollowUpAt);
       if (job.kind === "reminder" || job.kind === "overdue") {
         if (!dueAt || !job.dueAt || dueAt.getTime() !== job.dueAt.getTime() ||
