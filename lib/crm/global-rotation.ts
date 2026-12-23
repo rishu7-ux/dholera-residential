@@ -38,3 +38,14 @@ export function globalRotation(roster: readonly EligibleSalesperson[]): Eligible
   }
   return result;
 }
+
+/** Alternate offices on every direct Meta lead, advancing each office's own roster. */
+export function metaOfficeAssignment(roster: readonly EligibleSalesperson[], sequence: number): EligibleSalesperson | undefined {
+  if (!Number.isSafeInteger(sequence) || sequence < 1) return undefined;
+  const officeRoster = (code: "noida" | "ahmedabad") => globalRotation(roster.filter(person =>
+    person.salespersonType !== "individual" && person.officeCode?.trim().toLowerCase() === code));
+  const noida = officeRoster("noida"), ahmedabad = officeRoster("ahmedabad");
+  if (!noida.length || !ahmedabad.length) return undefined;
+  const selected = sequence % 2 === 1 ? noida : ahmedabad;
+  return selected[Math.floor((sequence - 1) / 2) % selected.length];
+}
