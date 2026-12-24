@@ -4,7 +4,7 @@ This branch adds `POST /api/internal/meta-production-identity`. It does not chan
 
 ## Configuration requiring separate approval
 
-Only for a protected, unaliased Production-environment staging deployment of the exact approved commit:
+For a protected, unaliased Production-environment staging deployment of the exact approved commit, add these three Production-scoped variables to the existing Vercel project immediately before deployment. Vercel applies new environment values to future deployments, not the current LIVE deployment. Keep the diagnostic window short and avoid any other Production deployment while they exist.
 
 | Variable | Required setting |
 | --- | --- |
@@ -14,6 +14,8 @@ Only for a protected, unaliased Production-environment staging deployment of the
 
 The existing Production `MONGODB_URI` remains attached only through the Production environment. The expected host (`dholera.wfgzru7.mongodb.net`) and database (`test`) are fixed in the diagnostic code; no matching values can be supplied by a caller. `VERCEL`, `VERCEL_ENV`, `VERCEL_PROJECT_ID` and `VERCEL_URL` are platform-provided. Do not configure these diagnostic values in Preview or copy the Production database credential into TEST. Keep `META_EXTERNAL_ENABLED`, `META_PRODUCTION_INGESTION_ENABLED`, `META_QUEUE_WORKER_ENABLED` and `META_CRM_EMAIL_NOTIFICATIONS_ENABLED` disabled. Leave `CRON_SECRET` unchanged.
 
-Before staging, reverify the current LIVE target, a fresh restorable encrypted backup, and a READY compatible rollback. Confirm that the staging deployment is unaliased and does not become the scheduled-job target. Invoke the direct protected deployment URL through an approved authenticated access path, with the independent token in the Authorization header. Do not record the token, URI, or response headers containing credentials. Verify `PASS`, then verify expiration returns 404. Remove the short-lived diagnostic values from future Production deployments. A staged deployment with an expired token remains inert even if the environment snapshot persists.
+Before staging, reverify the current LIVE target, a fresh restorable encrypted backup, and a READY compatible rollback. Confirm that the staging deployment is unaliased and does not become the scheduled-job target. Invoke the direct protected deployment URL through an approved authenticated access path, with the independent token in the Authorization header. Do not record the token, URI, or response headers containing credentials. Verify `PASS`, then verify expiration returns 404. Remove the three diagnostic variables from the Production environment after the check. A staged deployment with an expired token remains inert even if its environment snapshot persists.
 
 This diagnostic proves only the database identity and ping for that staged deployment. It does not prove genuine paid-ad lead retrieval, resolve the Vercel bypass revocation finding, or approve Production Meta ingestion.
+
+Vercel references: [staged Production deployments](https://vercel.com/docs/cli/deploying-from-cli#deploying-a-staged-production-build), [environment-variable deployment behavior](https://vercel.com/docs/environment-variables/managing-environment-variables), and [skip-domain protection](https://vercel.com/docs/cli/deploy#skip-domain).
