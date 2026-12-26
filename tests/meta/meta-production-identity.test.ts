@@ -28,12 +28,14 @@ test('separate credential authorizes only a short-lived, sanitized Production pi
   assert.deepEqual(await passed.json(), { result: 'PASS' });
   assert.equal(passed.headers.get('cache-control'), 'private, no-store');
   assert.equal(checks, 1);
+  assert.equal((await handler(request(`Bearer ${token}`, undefined, ''))).status, 200);
+  assert.equal(checks, 2);
   for (const auth of ['', 'Bearer invalid', `Bearer ${env.CRON_SECRET}`]) {
     const denied = await handler(request(auth));
     assert.equal(denied.status, 404);
     assert.deepEqual(await denied.json(), { result: 'FAIL' });
   }
-  assert.equal(checks, 1);
+  assert.equal(checks, 2);
 });
 
 test('Production identity, activation and expiry gates fail before connecting', async () => {
