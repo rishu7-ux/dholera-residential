@@ -1,6 +1,6 @@
 import {resolveNoidaStagingMongoUri} from '../noida-staging-runtime';
 import {createHmac} from 'node:crypto';
-import {otpFormId} from './meta-otp-candidate-mapping';
+import {isOtpFormId} from './meta-otp-candidate-mapping';
 type Environment=Record<string,string|undefined>;
 /** A valid provider signature does not establish that an event is synthetic. */
 export function metaLeadAllowedInEnvironment(id:string,env:Environment):boolean{
@@ -21,8 +21,9 @@ export async function admitMetaTestLead(id:string,env:Environment,fetcher:typeof
  if(!/^\d{1,40}$/.test(id))return false;
  if(metaLeadAllowedInEnvironment(id,env))return true;
  if(env.VERCEL_ENV!=='preview'||env.META_TEST_DYNAMIC_ADMISSION!=='1')return false;
+ const admittedForm = env.META_TEST_ADMISSION_FORM_ID || '';
  if(env.META_EXTERNAL_ENABLED!=='1'||env.META_WEBHOOK_RECEIPT_ONLY==='1'||env.CRM_EMAIL_NOTIFICATIONS_ENABLED!=='0'||
-   env.META_TEST_ADMISSION_FORM_ID!==otpFormId||!env.META_APPROVED_FORM_IDS?.split(',').map(value=>value.trim()).includes(otpFormId)||
+   !isOtpFormId(admittedForm)||!env.META_APPROVED_FORM_IDS?.split(',').map(value=>value.trim()).includes(admittedForm)||
    !env.META_PAGE_ACCESS_TOKEN||!env.META_APP_SECRET||!/^v\d+\.\d+$/.test(env.META_GRAPH_API_VERSION||''))throw Error('Synthetic TEST admission configuration unavailable');
  const since=env.META_TEST_NOT_BEFORE||'',until=env.META_TEST_ADMISSION_EXPIRES_AT||'';
  if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(since)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(until))throw Error('Synthetic TEST admission window unavailable');
@@ -31,7 +32,7 @@ export async function admitMetaTestLead(id:string,env:Environment,fetcher:typeof
  const token=env.META_PAGE_ACCESS_TOKEN,version=env.META_GRAPH_API_VERSION;
  const proof=createHmac('sha256',env.META_APP_SECRET).update(token).digest('hex');
  const headers={Authorization:'Bearer '+token};
- const listUrl=new URL(`https://graph.facebook.com/${version}/${otpFormId}/test_leads`);
+ const listUrl=new URL(`https://graph.facebook.com/${version}/${admittedForm}/test_leads`);
  listUrl.searchParams.set('fields','id');listUrl.searchParams.set('limit','100');listUrl.searchParams.set('appsecret_proof',proof);
  const list=await fetcher(listUrl,{headers,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
  if(!list.ok)throw Error('Meta test-lead membership unavailable');
@@ -43,5 +44,5 @@ export async function admitMetaTestLead(id:string,env:Environment,fetcher:typeof
  if(!response.ok)throw Error('Meta test-lead identity unavailable');
  const lead=await response.json() as {id?:string;form_id?:string;created_time?:string};
  const created=Date.parse(lead.created_time||'');
- return lead.id===id&&lead.form_id===otpFormId&&Number.isFinite(created)&&created>=start&&created<=end;
+ return lead.id===id&&lead.form_id===admittedForm&&Number.isFinite(created)&&created>=start&&created<=end;
 }

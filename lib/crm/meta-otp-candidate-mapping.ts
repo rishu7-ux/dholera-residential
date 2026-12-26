@@ -1,5 +1,7 @@
 /** Provider field keys are known; their exported answer values need separate verification. */
 export const otpFormId = '2513709082489017';
+export const activeOtpFormId = '1748569023453453';
+export const isOtpFormId = (formId: string) => formId === otpFormId || formId === activeOtpFormId;
 export const otpConsentKey = 'i_agree_that_omana_projects_may_contact_me_by_phone,_whatsapp_or_email_regarding_my_property_enquiry_and_site_visit_preferences._my_personal_information_will_be_handled_according_to_the_omana_projects_privacy_policy.';
 export const otpCandidateKeys = {
   budget: 'what_is_your_property_investment_budget?',
@@ -42,7 +44,7 @@ export function mapOtpCandidateFields(row: Record<string, unknown>) {
 
 /** Only an exact, form-specific export policy may activate CRM custom fields. */
 export function verifiedOtpFields(formId: string, row: Record<string, unknown>, policiesJson: string | undefined) {
-  if (formId !== otpFormId) return {};
+  if (!isOtpFormId(formId)) return {};
   let policies: Record<string, unknown>;
   try { policies = JSON.parse(policiesJson || '{}'); } catch { throw Error('OTP answer mapping unavailable'); }
   const policy = policies?.[formId] as {verified?: unknown; budget?: unknown; visit?: unknown; purchase?: unknown} | undefined;

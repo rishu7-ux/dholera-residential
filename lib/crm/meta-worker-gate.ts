@@ -1,5 +1,5 @@
 import { resolveNoidaStagingMongoUri } from '../noida-staging-runtime';
-import { otpFormId } from './meta-otp-candidate-mapping';
+import { isOtpFormId } from './meta-otp-candidate-mapping';
 
 type Environment = Record<string, string | undefined>;
 
@@ -17,7 +17,7 @@ export function metaQueueWorkerEnabled(env: Environment, now = Date.now()): bool
 
   if (env.VERCEL_ENV !== 'preview' || env.META_TEST_INGESTION_ENABLED !== '1' ||
       env.META_TEST_ONLY !== '1' || env.CRM_EMAIL_NOTIFICATIONS_ENABLED !== '0' ||
-      env.META_TEST_ADMISSION_FORM_ID !== otpFormId) return false;
+      !isOtpFormId(env.META_TEST_ADMISSION_FORM_ID || '')) return false;
 
   try { resolveNoidaStagingMongoUri(env); } catch { return false; }
   const start = Date.parse(env.META_TEST_NOT_BEFORE || '');

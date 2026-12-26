@@ -1,6 +1,6 @@
 import {metaConsentEvidence,type MetaConsentEvidence} from './meta-consent';
 import {exportedQuestionConsent} from './meta-sheets-consent';
-import {otpFormId,verifiedOtpFields} from './meta-otp-candidate-mapping';
+import {isOtpFormId,verifiedOtpFields} from './meta-otp-candidate-mapping';
 import {admitMetaTestLead} from './meta-test-scope';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import type {InternalMetaLead} from './meta-lead-input';
@@ -21,7 +21,7 @@ export async function retrieveMetaLead(id:string,pageId:string,env:Record<string
  if(lead.id!==id||!Array.isArray(lead.field_data)||!env.META_APPROVED_FORM_IDS?.split(',').map(x=>x.trim()).includes(lead.form_id))throw Error('Meta form is not approved');
  // Form allowlisting requires documented consent review before activation.
  if(env.META_FORM_CONSENT_APPROVED!=='1')throw Error('Meta consent approval missing');
- if(lead.form_id===otpFormId){
+ if(isOtpFormId(lead.form_id)){
   const row:Record<string,unknown>={};
   for(const item of lead.field_data){
    if(typeof item.name!=='string'||Object.hasOwn(row,item.name)||!Array.isArray(item.values)||item.values.length!==1||typeof item.values[0]!=='string')throw Error('Meta OTP answer unavailable');
