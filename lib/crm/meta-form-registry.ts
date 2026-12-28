@@ -88,8 +88,9 @@ export async function approveReviewedForm(db: Db, client: { startSession: () => 
       validateMapping(record.snapshot, input.mapping, input.noticeSha256);
       stage = 'offices';
       const officeIds = input.route.mode === 'office' ? [input.route.officeId] : input.route.officeIds;
-      const available = await db.collection('crm-offices').countDocuments({ _id: { $in: officeIds.map(id => new mongoose.Types.ObjectId(id)) }, active: true }, { session });
-      if (available !== officeIds.length) throw Error('Meta route office unavailable');
+      const activeOffices = await db.collection('crm-offices').find({ active: true }, { projection: { _id: 1 }, session }).toArray();
+      const activeOfficeIds = new Set(activeOffices.map(office => String(office._id)));
+      if (!officeIds.every(id => activeOfficeIds.has(id))) throw Error('Meta route office unavailable');
       stage = 'form-update';
       const policy: ApprovedFormPolicy = { formId: input.formId, pageId: input.pageId,
         fingerprint: record.snapshot.fingerprint, privacyPolicyUrl: record.snapshot.privacyPolicyUrl,
