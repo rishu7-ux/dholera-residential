@@ -19,14 +19,14 @@ export async function enqueueMetaNotices(db:Db,notices:Notice[],now=new Date()){
  return notices.length;
 }
 /** Expired leases are reclaimable; a stale worker cannot complete a newer lease. */
-export async function processMetaInbox(db:Db,retrieve:(id:string,page:string,job?:Readonly<Job>)=>Promise<InternalMetaLead>,ingest:(lead:InternalMetaLead)=>Promise<{id:string;duplicate:boolean}>,limit=10,onlyJobs?:readonly string[]){
+export async function processMetaInbox(db:Db,retrieve:(id:string,page:string,job?:Readonly<Job>)=>Promise<InternalMetaLead>,ingest:(lead:InternalMetaLead)=>Promise<{id:string;duplicate:boolean}>,limit=10,onlyJobs?:readonly string[],isPermanentRejection?:(error:unknown)=>boolean){
  const result={processed:0,completed:0,retried:0,failed:0};
  for(let i=0;i<Math.min(20,Math.max(0,limit));i++){
   const now=new Date(),lease=randomUUID();
   const job=await queue(db).findOneAndUpdate({...onlyJobs?{_id:{$in:[...onlyJobs]}}:{},$or:[{state:'queued',nextAttemptAt:{$lte:now}},{state:'processing',leaseUntil:{$lte:now}}]},{$set:{state:'processing',lease,leaseUntil:new Date(now.getTime()+120000),updatedAt:now},$inc:{attempts:1}},{sort:{nextAttemptAt:1,_id:1},returnDocument:'after'});
   if(!job)break;result.processed++;
   try{const lead=await retrieve(job.leadId,job.pageId,job),saved=await ingest(lead);const changed=await queue(db).updateOne({_id:job._id,lease,state:'processing'},{$set:{state:'done',resultId:saved.id,duplicate:saved.duplicate,updatedAt:new Date()},$unset:{lease:'',leaseUntil:'',lastError:''}});if(changed.modifiedCount)result.completed++}
-  catch{const failed=job.attempts>=8;const changed=await queue(db).updateOne({_id:job._id,lease,state:'processing'},{$set:{state:failed?'failed':'queued',lastError:'retrieval-or-ingestion-failed',nextAttemptAt:new Date(Date.now()+Math.min(3600000,30000*2**Math.min(job.attempts,7))),updatedAt:new Date()},$unset:{lease:'',leaseUntil:''}});if(changed.modifiedCount){if(failed)result.failed++;else result.retried++}}
+  catch(error){const rejected=isPermanentRejection?.(error)===true,failed=rejected||job.attempts>=8;const changed=await queue(db).updateOne({_id:job._id,lease,state:'processing'},{$set:{state:failed?'failed':'queued',lastError:rejected?'approved-policy-rejected':'retrieval-or-ingestion-failed',nextAttemptAt:new Date(Date.now()+Math.min(3600000,30000*2**Math.min(job.attempts,7))),updatedAt:new Date()},$unset:{lease:'',leaseUntil:''}});if(changed.modifiedCount){if(failed)result.failed++;else result.retried++}}
  }
  return result;
 }

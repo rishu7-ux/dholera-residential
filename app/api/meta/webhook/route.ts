@@ -11,6 +11,9 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export const maxDuration=300;
 const reply=(status:number,message:string)=>new Response(message,{status,headers:{'Cache-Control':'no-store'}});
+const permanentPolicyRejection=(error:unknown)=>error instanceof Error&&[
+ 'Affirmative Meta contact consent missing','Required Meta answer missing','Unapproved Meta answer value','Meta answer data invalid',
+].includes(error.message);
 export async function GET(request:Request){
  if(process.env.META_EXTERNAL_ENABLED!=='1'&&!(process.env.VERCEL_ENV==='preview'&&process.env.META_WEBHOOK_VERIFICATION_ENABLED==='1'))return reply(503,'Meta integration disabled');
  const q=new URL(request.url).searchParams,a=Buffer.from(q.get('hub.verify_token')||''),b=Buffer.from(process.env.META_WEBHOOK_VERIFY_TOKEN||'');
@@ -40,9 +43,9 @@ export async function POST(request:Request){
     await processMetaInbox(db,(id,page,job)=>{
       if(!job?.formId||!job.providerCreatedAt)throw Error('Dynamic Meta event metadata missing');
       return retrieveDynamicMetaLead(id,page,job.formId,job.providerCreatedAt,db,process.env);
-    },ingestVerifiedMetaLead,ids.length,ids);
-    const completed=await db.collection<{_id:string;state:string}>('crm-meta-webhook-inbox').countDocuments({_id:{$in:ids},state:'done'});
-    if(completed!==ids.length)return reply(503,'TEST processing pending; retry required');
+    },ingestVerifiedMetaLead,ids.length,ids,permanentPolicyRejection);
+    const settled=await db.collection<{_id:string;state:string}>('crm-meta-webhook-inbox').countDocuments({_id:{$in:ids},state:{$in:['done','failed']}});
+    if(settled!==ids.length)return reply(503,'TEST processing pending; retry required');
    }
    return reply(200,'EVENT_RECEIVED');
   }
