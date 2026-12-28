@@ -1,7 +1,6 @@
 import { createHmac } from 'node:crypto';
 import type mongoose from 'mongoose';
 import { resolveNoidaStagingMongoUri } from '../noida-staging-runtime';
-import { admitMetaTestLead } from './meta-test-scope';
 import { discoverOneForm } from './meta-form-discovery';
 import { approvedForm, recordDiscoveredForm } from './meta-form-registry';
 import { mapApprovedFormLead } from './meta-dynamic-form-policy';
@@ -18,6 +17,34 @@ export function dynamicMetaLeadToken(env: Env): string {
   const token = env.VERCEL_ENV === 'production' ? env.META_SYSTEM_USER_ACCESS_TOKEN : env.META_PAGE_ACCESS_TOKEN;
   if (!token) throw Error('Meta lead retrieval credential unavailable');
   return token;
+}
+
+/** Dynamic TEST admission requires Meta's test-lead membership for this exact form. */
+export async function admitDynamicMetaTestLead(id: string, formId: string, env: Env,
+  fetcher: typeof fetch = fetch): Promise<boolean> {
+  if (env.VERCEL_ENV !== 'preview' || !numeric(id) || !numeric(formId) ||
+      dynamicMetaAdmissionStart(env) === null) return false;
+  const token = env.META_PAGE_ACCESS_TOKEN, secret = env.META_APP_SECRET, version = env.META_GRAPH_API_VERSION;
+  if (!token || !secret || !/^v\d+\.\d+$/.test(version || '')) throw Error('Synthetic Meta credential unavailable');
+  const proof = createHmac('sha256', secret).update(token).digest('hex');
+  const headers = { Authorization: `Bearer ${token}` };
+  const listUrl = new URL(`https://graph.facebook.com/${version}/${formId}/test_leads`);
+  listUrl.searchParams.set('fields', 'id');
+  listUrl.searchParams.set('limit', '100');
+  listUrl.searchParams.set('appsecret_proof', proof);
+  const listing = await fetcher(listUrl, { headers, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
+  if (!listing.ok) throw Error('Meta test-lead membership unavailable');
+  const listed = await listing.json() as { data?: { id?: string }[] };
+  if (!Array.isArray(listed.data) || listed.data.length > 100 || !listed.data.some(item => item.id === id)) return false;
+  const leadUrl = new URL(`https://graph.facebook.com/${version}/${id}`);
+  leadUrl.searchParams.set('fields', 'id,form_id,created_time');
+  leadUrl.searchParams.set('appsecret_proof', proof);
+  const result = await fetcher(leadUrl, { headers, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
+  if (!result.ok) throw Error('Meta test-lead identity unavailable');
+  const lead = await result.json() as { id?: string; form_id?: string; created_time?: string };
+  const created = Date.parse(lead.created_time || ''), start = iso(env.META_TEST_NOT_BEFORE), end = iso(env.META_TEST_ADMISSION_EXPIRES_AT);
+  return lead.id === id && lead.form_id === formId && Number.isFinite(created) &&
+    Number.isFinite(start) && Number.isFinite(end) && created >= start && created <= end;
 }
 
 /** A single stable activation boundary prevents historical form-lead imports. */
@@ -65,7 +92,7 @@ export async function reviewDynamicNotice(db: Db, notice: DynamicNotice, env: En
   const start = dynamicMetaAdmissionStart(env, now.getTime());
   if (start === null) throw Error('Dynamic Meta ingestion disabled');
   if (notice.providerCreatedAt.getTime() < start || notice.providerCreatedAt.getTime() > now.getTime() + 60_000) return false;
-  if (env.VERCEL_ENV === 'preview' && !await admitMetaTestLead(notice.leadId, env, fetcher)) return false;
+  if (env.VERCEL_ENV === 'preview' && !await admitDynamicMetaTestLead(notice.leadId, notice.formId, env, fetcher)) return false;
   const snapshot = await discoverOneForm(notice.formId, notice.pageId, new Set([notice.pageId]), env, fetcher);
   await recordDiscoveredForm(db, snapshot, now);
   const approved = await approvedForm(db, notice.pageId, notice.formId);
@@ -85,7 +112,7 @@ export async function retrieveDynamicMetaLead(id: string, pageId: string, formId
   const start = dynamicMetaAdmissionStart(env);
   if (start === null || !numeric(id) || !numeric(pageId) || !numeric(formId) ||
       !Number.isFinite(providerCreatedAt.getTime()) || providerCreatedAt.getTime() < start) throw Error('Dynamic Meta event unavailable');
-  if (env.VERCEL_ENV === 'preview' && !await admitMetaTestLead(id, env, fetcher)) throw Error('Synthetic lead not admitted');
+  if (env.VERCEL_ENV === 'preview' && !await admitDynamicMetaTestLead(id, formId, env, fetcher)) throw Error('Synthetic lead not admitted');
   const snapshot = await discoverOneForm(formId, pageId, new Set([pageId]), env, fetcher);
   await recordDiscoveredForm(db, snapshot);
   const approved = await approvedForm(db, pageId, formId);

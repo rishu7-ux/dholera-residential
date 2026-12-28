@@ -27,7 +27,7 @@ Object.assign(process.env, {
   MONGODB_URI: uri.toString(), NOIDA_SMTP_DELIVERY_ENABLED: '0', CRM_EMAIL_NOTIFICATIONS_ENABLED: '0',
   META_CRM_EMAIL_NOTIFICATIONS_ENABLED: '0', META_POLLING_ENABLED: '0', META_EXTERNAL_ENABLED: '1',
   META_DYNAMIC_FORMS_ENABLED: '1', META_TEST_ONLY: '1', META_TEST_INGESTION_ENABLED: '1',
-  META_TEST_LEAD_IDS: [leadId, rejectedId, recycledId].join(','), META_TEST_NOT_BEFORE: start.toISOString(),
+  META_TEST_NOT_BEFORE: start.toISOString(),
   META_TEST_ADMISSION_EXPIRES_AT: end.toISOString(), META_PAGE_ID: pageId,
   META_PAGE_ACCESS_TOKEN: 'synthetic-test-token', META_APP_SECRET: 'synthetic-test-secret', META_GRAPH_API_VERSION: 'v27.0',
   BROKER_AUTO_DELETE_ENABLED: '0', META_INTERNAL_TEST_INGEST: '1',
@@ -55,9 +55,12 @@ const rawLead = { id: leadId, form_id: formB, created_time: created.toISOString(
 const fetcher = (async (input: URL | RequestInfo) => {
   const url = new URL(String(input)), id = url.pathname.split('/').at(-1);
   if (url.hostname !== 'graph.facebook.com') throw Error('Unexpected host');
+  if (id === 'test_leads' && url.pathname.includes(`/${formB}/`)) return Response.json({ data: [{ id: leadId }] });
+  if (id === 'test_leads' && url.pathname.includes(`/${changedForm}/`)) return Response.json({ data: [{ id: rejectedId }] });
   if (id === formB) return Response.json(rawForm(formB));
   if (id === changedForm) return Response.json(rawForm(changedForm, true));
   if (id === leadId) return Response.json(rawLead);
+  if (id === rejectedId) return Response.json({ id: rejectedId, form_id: changedForm, created_time: created.toISOString() });
   throw Error('Unexpected synthetic Graph request');
 }) as typeof fetch;
 
@@ -100,6 +103,7 @@ try {
   assert.equal(validMetaSignature(body, sig, process.env.META_APP_SECRET!), true);
   const admitted = dynamicMetaNotices(JSON.parse(body.toString()), pageId)[0]!;
   assert.equal(await reviewDynamicNotice(db, admitted, process.env, fetcher), true);
+  await retrieveDynamicMetaLead(leadId, pageId, formB, admitted.providerCreatedAt, db, process.env, fetcher);
   const counter = () => db.collection('crm-assignment-counters').findOne({ key: 'crm-meta-dynamic-office-v1', office: null });
   const before = Number((await counter())?.sequence || 0);
   await enqueueMetaNotices(db, [admitted]);

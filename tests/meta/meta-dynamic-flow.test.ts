@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { test } from 'node:test';
-import { dynamicMetaAdmissionStart, dynamicMetaLeadToken, dynamicMetaNotices } from '../../lib/crm/meta-dynamic-flow';
+import { admitDynamicMetaTestLead, dynamicMetaAdmissionStart, dynamicMetaLeadToken, dynamicMetaNotices } from '../../lib/crm/meta-dynamic-flow';
 import { validMetaSignature } from '../../lib/crm/meta-webhook';
 
 const pageId = '553642847833834', formId = '1748569023453453';
@@ -36,4 +36,25 @@ test('Production exact-ID retrieval requires the System User while TEST retains 
     META_SYSTEM_USER_ACCESS_TOKEN: 'system-user' }), 'system-user');
   assert.throws(() => dynamicMetaLeadToken({ VERCEL_ENV: 'production', META_PAGE_ACCESS_TOKEN: 'page' }));
   assert.equal(dynamicMetaLeadToken({ VERCEL_ENV: 'preview', META_PAGE_ACCESS_TOKEN: 'page' }), 'page');
+});
+
+test('dynamic TEST admission requires Meta listing and exact form identity without a form environment allowlist', async () => {
+  const now = Date.now(), createdTime = new Date(now).toISOString();
+  const env = { VERCEL: '1', VERCEL_ENV: 'preview', VERCEL_PROJECT_ID: 'prj_BaMZLgjsftAewYTezNLEV0zG5v7A',
+    NOIDA_STAGING_MODE: '1', NOIDA_STAGING_PROJECT_ID: 'prj_BaMZLgjsftAewYTezNLEV0zG5v7A',
+    MONGODB_URI: 'mongodb+srv://noida_stage_app:synthetic@cluster0.zshxfui.mongodb.net/omana-phase5-crm-stage-20261017a?tls=true&authSource=admin&w=majority',
+    NOIDA_SMTP_DELIVERY_ENABLED: '0', CRM_EMAIL_NOTIFICATIONS_ENABLED: '0', META_CRM_EMAIL_NOTIFICATIONS_ENABLED: '0',
+    META_POLLING_ENABLED: '0', META_DYNAMIC_FORMS_ENABLED: '1', META_EXTERNAL_ENABLED: '1', META_TEST_ONLY: '1',
+    META_TEST_INGESTION_ENABLED: '1', META_TEST_NOT_BEFORE: new Date(now - 60_000).toISOString(),
+    META_TEST_ADMISSION_EXPIRES_AT: new Date(now + 60_000).toISOString(),
+    META_PAGE_ACCESS_TOKEN: 'synthetic-page-token', META_APP_SECRET: 'synthetic-secret', META_GRAPH_API_VERSION: 'v27.0' };
+  const fetcher = (async (input: URL | RequestInfo) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/test_leads')) return Response.json({ data: [{ id: '12345' }] });
+    return Response.json({ id: '12345', form_id: '67890', created_time: createdTime });
+  }) as typeof fetch;
+  assert.equal(await admitDynamicMetaTestLead('12345', '67890', env, fetcher), true);
+  assert.equal(await admitDynamicMetaTestLead('12345', '99999', env, fetcher), false);
+  assert.equal(await admitDynamicMetaTestLead('54321', '67890', env, fetcher), false);
+  assert.equal(await admitDynamicMetaTestLead('12345', '67890', { ...env, META_TEST_INGESTION_ENABLED: '0' }, fetcher), false);
 });
