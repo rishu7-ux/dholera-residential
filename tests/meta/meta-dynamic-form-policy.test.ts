@@ -43,10 +43,17 @@ test('notice, privacy URL, OTP and answer changes fail closed', () => {
   }
   const noOtp = raw('2004') as Record<string, unknown>;
   delete noOtp.phone_otp_verification_type;
-  assert.throws(() => normalizeFormMetadata(noOtp, pageId));
+  const pendingOtp = normalizeFormMetadata(noOtp, pageId);
+  assert.equal(pendingOtp.otp, 'UNKNOWN');
+  assert.equal(compatiblePolicy(pendingOtp, template, new Date()), null);
   const noPrivacy = raw('2005') as Record<string, unknown>;
   delete noPrivacy.privacy_policy_url;
-  assert.throws(() => normalizeFormMetadata(noPrivacy, pageId));
+  const pendingPrivacy = normalizeFormMetadata(noPrivacy, pageId);
+  assert.equal(pendingPrivacy.privacyPolicyUrl, '');
+  assert.equal(compatiblePolicy(pendingPrivacy, template, new Date()), null);
+  const emptyPrivacy = raw('2006');
+  emptyPrivacy.privacy_policy_url = '';
+  assert.equal(compatiblePolicy(normalizeFormMetadata(emptyPrivacy, pageId), template, new Date()), null);
 });
 
 test('explicit Yes maps exactly, while No, missing and unknown values are rejected', () => {

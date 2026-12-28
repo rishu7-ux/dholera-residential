@@ -75,8 +75,14 @@ export function normalizeFormMetadata(raw: unknown, pageId: string): FormSnapsho
   if (!idPattern.test(formId)) throw Error('Invalid Meta form ID');
   if (data.page_id !== undefined && data.page_id !== pageId) throw Error('Meta form belongs to another Page');
   const name = bounded(data.name, 180), status = bounded(data.status, 30);
-  const privacyPolicyUrl = bounded(data.privacy_policy_url, 500);
-  const otp = bounded(data.phone_otp_verification_type, 40);
+  // Older forms can have an empty Privacy Policy URL. Keep them visible in the
+  // registry as unapproved; policy validation still requires the exact URL.
+  const privacyPolicyUrl = data.privacy_policy_url == null ||
+    (typeof data.privacy_policy_url === 'string' && !data.privacy_policy_url.trim())
+    ? '' : bounded(data.privacy_policy_url, 500);
+  // Graph omits this field for forms without an OTP policy. Preserve those
+  // forms for Super Admin review, but never infer that OTP is enabled.
+  const otp = data.phone_otp_verification_type == null ? 'UNKNOWN' : bounded(data.phone_otp_verification_type, 40);
   if (!Array.isArray(data.questions) || !data.questions.length || data.questions.length > 60) throw Error('Invalid Meta questions');
   const seen = new Set<string>();
   const questions = data.questions.map(value => {

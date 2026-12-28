@@ -29,3 +29,15 @@ test('exact form metadata rejects cross-Page responses', async () => {
   const good = (async () => Response.json(form('1001'))) as typeof fetch;
   assert.equal((await discoverOneForm('1001', page, new Set([page]), env, good)).formId, '1001');
 });
+
+test('a Page listing keeps forms with missing OTP metadata pending instead of aborting discovery', async () => {
+  const withoutOtp = form('1002') as Partial<ReturnType<typeof form>>;
+  delete withoutOtp.phone_otp_verification_type;
+  const withoutPrivacy = { ...form('1004'), privacy_policy_url: '' };
+  const fetcher = (async () => Response.json({ data: [withoutOtp, form('1003'), withoutPrivacy] })) as typeof fetch;
+  const forms = await discoverPageForms(page, new Set([page]), env, fetcher);
+  assert.deepEqual(forms.map(item => item.formId), ['1002', '1003', '1004']);
+  assert.equal(forms[0]?.otp, 'UNKNOWN');
+  assert.equal(forms[1]?.otp, 'OTP_REQUIRED');
+  assert.equal(forms[2]?.privacyPolicyUrl, '');
+});
