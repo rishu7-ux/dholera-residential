@@ -716,6 +716,7 @@ export default buildConfig({
       settingsMenu: ["/components/admin/OmanaAdminBrand.tsx#OmanaSettingsBrand"],
       beforeNavLinks: [
         "/components/admin/CrmNavLink.tsx#default",
+        "/components/admin/MetaFormsNavLink.tsx#default",
         "/components/admin/ResidentialNavLink.tsx#default",
         "/components/admin/OmanaNavLink.tsx#default",
         "/components/admin/Estate2NavLink.tsx#default",
@@ -723,6 +724,12 @@ export default buildConfig({
         "/components/admin/IndustrialNavLink.tsx#default",
       ],
       views: {
+        metaForms: {
+          Component: "/components/admin/MetaFormsAdmin.tsx#default",
+          path: "/meta-forms",
+          exact: true,
+          meta: { title: "Meta Forms Review" },
+        },
         crmDashboard: {
           Component: "/components/admin/CrmDashboard.tsx#default",
           path: "/crm-dashboard",

@@ -1,3 +1,5 @@
+import type { FormRoute } from './meta-dynamic-form-policy';
+
 export type EligibleSalesperson = {
   id: string;
   officeId?: string;
@@ -48,4 +50,16 @@ export function metaOfficeAssignment(roster: readonly EligibleSalesperson[], seq
   if (!noida.length || !ahmedabad.length) return undefined;
   const selected = sequence % 2 === 1 ? noida : ahmedabad;
   return selected[Math.floor((sequence - 1) / 2) % selected.length];
+}
+
+/** Reviewed database office IDs determine the dynamic Meta route, never names or ad labels. */
+export function metaPolicyAssignment(roster: readonly EligibleSalesperson[], route: FormRoute, sequence: number): EligibleSalesperson | undefined {
+  if (!Number.isSafeInteger(sequence) || sequence < 1) return undefined;
+  const officeIds = route.mode === 'office' ? [route.officeId] : route.officeIds;
+  if (!officeIds.length || new Set(officeIds).size !== officeIds.length) return undefined;
+  const groups = officeIds.map(officeId => globalRotation(roster.filter(person =>
+    person.salespersonType !== 'individual' && person.officeId === officeId)));
+  if (groups.some(group => !group.length)) return undefined;
+  const selected = groups[(sequence - 1) % groups.length];
+  return selected?.[Math.floor((sequence - 1) / groups.length) % selected.length];
 }

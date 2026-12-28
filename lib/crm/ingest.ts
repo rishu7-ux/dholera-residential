@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 
 import connectDB from "../mongodb";
-import { globalRotation, metaOfficeAssignment } from "./global-rotation";
+import { globalRotation, metaOfficeAssignment, metaPolicyAssignment } from "./global-rotation";
+import { validateRoute, type FormRoute } from "./meta-dynamic-form-policy";
 
 export type CentralLeadInput = {
   name: string;
@@ -19,7 +20,8 @@ export type CentralLeadInput = {
   idempotencyKey?: string;
   metaContactDedupe?: boolean;
   metaPhoneAliases?: string[];
-  assignmentScope?: "meta-offices";
+  assignmentScope?: "meta-offices" | "meta-policy";
+  metaRoute?: FormRoute;
   attribution?: Record<string, unknown>;
   legacyCollection?: string;
   legacyId?: string | number;
@@ -138,6 +140,10 @@ export async function ingestLeadWithLegacy(input: CentralLeadInput, legacy: Lega
 
 async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: IngestTestHooks, legacy?: LegacyLeadWrite): Promise<IngestResult> {
   if (input.consent !== true) throw new Error("CRM lead requires affirmative contact consent");
+  if (input.assignmentScope === "meta-policy") {
+    if (!input.metaRoute) throw new Error("Reviewed Meta office route required");
+    validateRoute(input.metaRoute);
+  }
   if (legacy) validateLegacyWrite(input, legacy);
   await connectDB();
   const db = mongoose.connection.db;
@@ -204,23 +210,27 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
       const roster=eligible.map(person=>({id:String(person._id),officeId:person.office?String(person.office):undefined,
         officeCode:officeById.get(String(person.office||""))?.code,salespersonType:person.salespersonType,
         teamId:person.team?String(person.team):undefined,rotationOrder:person.rotationOrder,email:person.email}));
-      const rotation=settings?.mode==="manual"?[]:input.assignmentScope==="meta-offices"?[]:globalRotation(roster);
+      const dynamicMeta=input.assignmentScope==="meta-policy"?input.metaRoute:undefined;
+      const rotation=settings?.mode==="manual"?[]:input.assignmentScope==="meta-offices"||dynamicMeta?[]:globalRotation(roster);
       const metaReady=input.assignmentScope==="meta-offices"&&settings?.mode!=="manual"&&Boolean(metaOfficeAssignment(roster,1));
+      const dynamicReady=Boolean(dynamicMeta&&settings?.mode!=="manual"&&metaPolicyAssignment(roster,dynamicMeta,1));
       if(input.assignmentScope==="meta-offices"&&!metaReady)throw new Error("Meta assignment requires automatic mode and eligible Noida and Ahmedabad office rosters");
+      if(dynamicMeta&&!dynamicReady)throw new Error("Meta assignment requires automatic mode and eligible reviewed office rosters");
       const staffById=new Map(eligible.map(person=>[String(person._id),person]));
       let salesperson: typeof staff[number] | undefined;
       let sequence: number | undefined;
-      if (rotation.length > 0 || metaReady) {
+      if (rotation.length > 0 || metaReady || dynamicReady) {
+        const counterOffice=dynamicMeta?.mode==='office'?new mongoose.Types.ObjectId(dynamicMeta.officeId):null;
         const counter = await db.collection("crm-assignment-counters").findOneAndUpdate(
-          { key: input.assignmentScope==="meta-offices"?META_OFFICE_COUNTER_KEY:GLOBAL_COUNTER_KEY, office: null },
+          { key: dynamicMeta?'crm-meta-dynamic-office-v1':input.assignmentScope==="meta-offices"?META_OFFICE_COUNTER_KEY:GLOBAL_COUNTER_KEY, office: counterOffice },
           { $inc: { sequence: 1 }, $setOnInsert: { createdAt: new Date() }, $set: { updatedAt: new Date() } },
           { upsert: true, returnDocument: "after", session },
         );
         sequence = Number(counter?.sequence);
         if(!Number.isSafeInteger(sequence)||sequence<1)throw new Error("CRM global rotation is invalid");
-        const chosen=metaReady?metaOfficeAssignment(roster,sequence):rotation[(sequence - 1) % rotation.length];
+        const chosen=dynamicReady&&dynamicMeta?metaPolicyAssignment(roster,dynamicMeta,sequence):metaReady?metaOfficeAssignment(roster,sequence):rotation[(sequence - 1) % rotation.length];
         salesperson = chosen?staffById.get(chosen.id):undefined;
-        if(metaReady&&!salesperson)throw new Error("Meta office assignee unavailable");
+        if((metaReady||dynamicReady)&&!salesperson)throw new Error("Meta office assignee unavailable");
       }
       const office=salesperson?.office?officeById.get(String(salesperson.office)):undefined;
 
@@ -232,7 +242,7 @@ async function ingestCentralLeadInternal(input: CentralLeadInput, testHooks: Ing
       testHooks.beforeLeadInsert?.();
       await db.collection("central-leads").insertOne({
         _id: leadId,
-        ...Object.fromEntries(Object.entries(input).filter(([key]) => key !== "metaContactDedupe" && key !== "metaPhoneAliases" && key !== "assignmentScope")),
+        ...Object.fromEntries(Object.entries(input).filter(([key]) => key !== "metaContactDedupe" && key !== "metaPhoneAliases" && key !== "assignmentScope" && key !== "metaRoute")),
         legacyCollection: legacy?.collection ?? input.legacyCollection,
         legacyId: legacyId ? String(legacyId) : input.legacyId,
         idempotencyKey,

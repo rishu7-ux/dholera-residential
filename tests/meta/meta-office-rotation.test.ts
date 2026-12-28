@@ -1,6 +1,6 @@
 import {describe,it} from 'node:test';
 import assert from 'node:assert/strict';
-import {globalRotation,metaOfficeAssignment,type EligibleSalesperson} from '../../lib/crm/global-rotation';
+import {globalRotation,metaOfficeAssignment,metaPolicyAssignment,type EligibleSalesperson} from '../../lib/crm/global-rotation';
 
 const roster:EligibleSalesperson[]=[
  {id:'n-1',officeId:'n',officeCode:'noida',teamId:'n-team',salespersonType:'office',rotationOrder:1},
@@ -26,5 +26,18 @@ describe('direct Meta office rotation',()=>{
  });
  it('leaves the existing general roster including individual salespeople',()=>{
   assert.deepEqual(globalRotation(roster).map(person=>person.id),['n-1','a-1','individual','n-2','a-2']);
+ });
+});
+
+describe('database-ID Meta form routes',()=>{
+ it('balances only reviewed offices and rotates within each office',()=>{
+  const route={mode:'balanced-offices' as const,officeIds:['n','a']};
+  assert.deepEqual(Array.from({length:8},(_,index)=>metaPolicyAssignment(roster,route,index+1)?.id),
+   ['n-1','a-1','n-2','a-2','n-1','a-1','n-2','a-2']);
+  assert.equal(metaPolicyAssignment(roster,{mode:'balanced-offices',officeIds:['n','missing']},1),undefined);
+ });
+ it('uses an office-specific salesperson roster without assigning an individual',()=>{
+  assert.deepEqual(Array.from({length:4},(_,index)=>metaPolicyAssignment(roster,{mode:'office',officeId:'a'},index+1)?.id),
+   ['a-1','a-2','a-1','a-2']);
  });
 });

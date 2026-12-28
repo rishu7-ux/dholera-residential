@@ -24,7 +24,7 @@ Object.assign(process.env, {
 });
 
 const { ingestInternalMetaLead } = await import('../../lib/crm/meta-internal');
-const runId = randomBytes(10).toString('hex');
+const runId = BigInt(`0x${randomBytes(8).toString('hex')}`).toString().padStart(20, '0');
 const fixtureIds: string[] = [];
 let db: NonNullable<typeof mongoose.connection.db> | undefined;
 try {
@@ -34,7 +34,7 @@ try {
   assert.equal(db.databaseName, 'omana-phase5-crm-stage-20261017a');
   const seen = new Set<string>();
   for (let index = 0; index < 16 && seen.size < 2; index++) {
-    const externalLeadId = `synthetic-new-form-${runId}-${index}`;
+    const externalLeadId = `9${runId}${String(index).padStart(2, '0')}`;
     const email = `${externalLeadId}@example.invalid`;
     const phone = `9${String(randomBytes(5).readUIntBE(0, 5) % 1_000_000_000).padStart(9, '0')}`;
     const key = metaKey(externalLeadId);

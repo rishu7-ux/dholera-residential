@@ -1,5 +1,6 @@
 import { resolveNoidaStagingMongoUri } from '../noida-staging-runtime';
 import { isOtpFormId } from './meta-otp-candidate-mapping';
+import { dynamicMetaAdmissionStart } from './meta-dynamic-flow';
 
 type Environment = Record<string, string | undefined>;
 
@@ -7,6 +8,7 @@ type Environment = Record<string, string | undefined>;
 export function metaQueueWorkerEnabled(env: Environment, now = Date.now()): boolean {
   if (env.META_EXTERNAL_ENABLED !== '1' || env.META_QUEUE_WORKER_ENABLED !== '1' ||
       env.META_WEBHOOK_RECEIPT_ONLY === '1') return false;
+  if (env.META_DYNAMIC_FORMS_ENABLED === '1') return dynamicMetaAdmissionStart(env, now) !== null;
 
   if (env.VERCEL_ENV === 'production') {
     return env.META_PRODUCTION_INGESTION_ENABLED === '1' &&
