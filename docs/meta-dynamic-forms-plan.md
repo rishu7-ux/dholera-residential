@@ -50,3 +50,7 @@ Estimated engineering effort: **7–10 working days**. Hosted Meta testing and m
 - All existing approved-form, unrelated CRM, TypeScript, lint and build checks pass; protected Preview works with TEST database and Production gates OFF.
 
 Production deployment, database migration, callback routing and ingestion activation require separate explicit approval after TEST evidence and a fresh backup/rollback review.
+
+## Read-only API capability check (28 December 2026)
+
+The existing authorized TEST Page credential can read the active form's `name`, `questions`, `privacy_policy_url`, `legal_content` and `phone_otp_verification_type` through Graph v27.0. The active form reported `OTP_REQUIRED`, the expected Privacy Policy URL, and a consent question whose label hash matches the currently approved notice hash. `privacy_policy` and `custom_disclaimer` are not readable fields on this form node (Graph error 100); use `privacy_policy_url` and the question label. This checked form metadata only and retrieved no customer lead.
