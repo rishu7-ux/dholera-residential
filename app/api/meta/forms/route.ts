@@ -19,6 +19,27 @@ async function context(request: Request) {
   return { status: 200 as const, user, db: connection.db, client: connection.getClient() };
 }
 const denied = (status: number) => Response.json({ error: 'Access denied' }, { status, headers });
+function reviewFailure(error: unknown): { code: string; status: number } {
+  const message = error instanceof Error ? error.message : '';
+  if (message === 'Meta form review is stale' || message === 'Meta form review changed concurrently')
+    return { code: 'FORM_REVIEW_STALE', status: 409 };
+  if (message === 'Meta route office unavailable') return { code: 'ROUTE_OFFICE_UNAVAILABLE', status: 422 };
+  const policyErrors: Record<string, string> = {
+    'Invalid Meta form review': 'INVALID_REVIEW_INPUT',
+    'Meta balanced route requires reviewed database office IDs': 'INVALID_BALANCED_OFFICE_ROUTE',
+    'Meta office route requires a database office ID': 'INVALID_OFFICE_ROUTE',
+    'Meta OTP or Privacy Policy unavailable': 'OTP_OR_PRIVACY_POLICY_UNAVAILABLE',
+    'Meta contact policy requires review': 'CONSENT_POLICY_MISMATCH',
+    'Meta field mapping requires review': 'FIELD_MAPPING_MISMATCH',
+    'Meta email mapping requires review': 'EMAIL_MAPPING_MISMATCH',
+    'Meta answer mapping requires review': 'ANSWER_MAPPING_MISMATCH',
+  };
+  if (policyErrors[message]) return { code: policyErrors[message], status: 422 };
+  if (message === 'Meta form review did not complete') return { code: 'REVIEW_TRANSACTION_INCOMPLETE', status: 503 };
+  if (message.includes('Transaction') || message.includes('transaction'))
+    return { code: 'REVIEW_TRANSACTION_UNAVAILABLE', status: 503 };
+  return { code: 'FORM_REVIEW_UNAVAILABLE', status: 503 };
+}
 function enabled() {
   return process.env.META_DYNAMIC_FORMS_ENABLED === '1' &&
     process.env.META_EXTERNAL_ENABLED === '1' &&
@@ -67,5 +88,9 @@ export async function POST(request: Request) {
       return Response.json({ disabled: true, formId: input.formId }, { headers });
     }
     return Response.json({ error: 'Invalid request' }, { status: 400, headers });
-  } catch { return Response.json({ error: 'Meta form action unavailable' }, { status: 503, headers }); }
+  } catch (error) {
+    const failure = reviewFailure(error);
+    console.error('meta_forms_action_failed', failure.code);
+    return Response.json({ error: failure.code }, { status: failure.status, headers });
+  }
 }

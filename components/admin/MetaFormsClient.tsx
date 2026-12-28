@@ -47,7 +47,10 @@ function ReviewCard({ doc, offices, refresh }: { doc: Record; offices: Office[];
         { action: kind, pageId: doc.pageId, formId: doc.formId, revision: doc.revision };
       const response = await fetch('/api/meta/forms', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin', body: JSON.stringify(body) });
-      if (!response.ok) throw Error('Review action was rejected. Refresh and verify the form metadata and route.');
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({})) as { error?: string };
+        throw Error(`Review action rejected (${result.error || response.status}). Refresh and verify the form metadata and route.`);
+      }
       await refresh(); setMessage(kind === 'approve' ? 'Approved' : 'Disabled');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Review unavailable'); }
     finally { setBusy(false); }
