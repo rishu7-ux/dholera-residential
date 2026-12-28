@@ -36,6 +36,8 @@ function reviewFailure(error: unknown): { code: string; status: number } {
   };
   if (policyErrors[message]) return { code: policyErrors[message], status: 422 };
   if (message === 'Meta form review did not complete') return { code: 'REVIEW_TRANSACTION_INCOMPLETE', status: 503 };
+  if (message.startsWith('Meta review operation failed: '))
+    return { code: `REVIEW_${message.split(': ')[1].toUpperCase().replace(/-/g, '_')}_FAILED`, status: 503 };
   if (message.includes('Transaction') || message.includes('transaction'))
     return { code: 'REVIEW_TRANSACTION_UNAVAILABLE', status: 503 };
   return { code: 'FORM_REVIEW_UNAVAILABLE', status: 503 };

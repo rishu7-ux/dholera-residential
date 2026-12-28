@@ -77,16 +77,20 @@ export async function approveReviewedForm(db: Db, client: { startSession: () => 
       !/^[a-f\d]{24}$/i.test(actorId)) throw Error('Invalid Meta form review');
   validateRoute(input.route);
   const session = await client.startSession();
+  let stage = 'lookup';
   try {
     let result: ApprovedFormPolicy | undefined;
-    await session.withTransaction(async () => {
+    try { await session.withTransaction(async () => {
       const _id = formKey(input.pageId, input.formId);
       const record = await forms(db).findOne({ _id, revision: input.revision, status: { $in: ['pending-review', 'paused'] } }, { session });
       if (!record || record.snapshot.status !== 'ACTIVE') throw Error('Meta form review is stale');
+      stage = 'mapping';
       validateMapping(record.snapshot, input.mapping, input.noticeSha256);
+      stage = 'offices';
       const officeIds = input.route.mode === 'office' ? [input.route.officeId] : input.route.officeIds;
       const available = await db.collection('crm-offices').countDocuments({ _id: { $in: officeIds.map(id => new mongoose.Types.ObjectId(id)) }, active: true }, { session });
       if (available !== officeIds.length) throw Error('Meta route office unavailable');
+      stage = 'form-update';
       const policy: ApprovedFormPolicy = { formId: input.formId, pageId: input.pageId,
         fingerprint: record.snapshot.fingerprint, privacyPolicyUrl: record.snapshot.privacyPolicyUrl,
         noticeSha256: input.noticeSha256, disclosureVersion: input.disclosureVersion.trim(),
@@ -94,17 +98,24 @@ export async function approveReviewedForm(db: Db, client: { startSession: () => 
       const updated = await forms(db).updateOne({ _id, revision: input.revision, status: { $in: ['pending-review', 'paused'] } },
         { $set: { status: 'approved', policy, updatedAt: now }, $inc: { revision: 1 } }, { session });
       if (updated.modifiedCount !== 1) throw Error('Meta form review changed concurrently');
+      stage = 'template-update';
       const template: TemplateRecord = { _id: templateKey(input.pageId, record.snapshot.fingerprint), pageId: input.pageId,
         fingerprint: record.snapshot.fingerprint, noticeSha256: input.noticeSha256,
         disclosureVersion: input.disclosureVersion.trim(), mapping: input.mapping, route: input.route,
         approvedBy: actorId, approvedAt: now.toISOString() };
       const { _id: templateId, ...templateFields } = template;
       await templates(db).updateOne({ _id: templateId }, { $set: templateFields, $unset: { disabledAt: '' } }, { upsert: true, session });
+      stage = 'audit';
       await db.collection('crm-meta-form-review-audit').insertOne({ formId: input.formId, pageId: input.pageId,
         actorId, action: 'approved', revision: policy.revision, fingerprint: policy.fingerprint,
         route: policy.route, at: now }, { session });
       result = policy;
-    });
+    }); } catch (error) {
+      if (error instanceof Error && /^(Invalid Meta|Meta )/.test(error.message)) throw error;
+      const code = typeof (error as { code?: unknown })?.code === 'number' ? (error as { code: number }).code : null;
+      console.error('meta_form_review_stage_failed', stage, error instanceof Error ? error.name : 'Unknown', code);
+      throw Error(`Meta review operation failed: ${stage}`);
+    }
     if (!result) throw Error('Meta form review did not complete');
     return result;
   } finally { await session.endSession(); }
