@@ -13,6 +13,13 @@ export type DynamicNotice = { pageId: string; leadId: string; formId: string; pr
 const numeric = (value: unknown): value is string => typeof value === 'string' && /^\d{1,40}$/.test(value);
 const iso = (value: string | undefined) => value && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) ? Date.parse(value) : NaN;
 
+/** Page metadata needs a Page token; Production exact-ID reads use the verified System User. */
+export function dynamicMetaLeadToken(env: Env): string {
+  const token = env.VERCEL_ENV === 'production' ? env.META_SYSTEM_USER_ACCESS_TOKEN : env.META_PAGE_ACCESS_TOKEN;
+  if (!token) throw Error('Meta lead retrieval credential unavailable');
+  return token;
+}
+
 /** A single stable activation boundary prevents historical form-lead imports. */
 export function dynamicMetaAdmissionStart(env: Env, now = Date.now()): number | null {
   if (env.META_DYNAMIC_FORMS_ENABLED !== '1' || env.META_EXTERNAL_ENABLED !== '1' ||
@@ -83,8 +90,8 @@ export async function retrieveDynamicMetaLead(id: string, pageId: string, formId
   await recordDiscoveredForm(db, snapshot);
   const approved = await approvedForm(db, pageId, formId);
   if (!approved || providerCreatedAt.getTime() < Date.parse(approved.policy.activatedAt)) throw Error('Meta form requires review');
-  const token = env.META_PAGE_ACCESS_TOKEN, secret = env.META_APP_SECRET, version = env.META_GRAPH_API_VERSION;
-  if (!token || !secret || !/^v\d+\.\d+$/.test(version || '')) throw Error('Meta credentials unavailable');
+  const token = dynamicMetaLeadToken(env), secret = env.META_APP_SECRET, version = env.META_GRAPH_API_VERSION;
+  if (!secret || !/^v\d+\.\d+$/.test(version || '')) throw Error('Meta credentials unavailable');
   const url = new URL(`https://graph.facebook.com/${version}/${id}`);
   url.searchParams.set('fields', 'id,form_id,created_time,field_data,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name');
   url.searchParams.set('appsecret_proof', createHmac('sha256', secret).update(token).digest('hex'));

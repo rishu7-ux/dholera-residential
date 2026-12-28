@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { test } from 'node:test';
-import { dynamicMetaAdmissionStart, dynamicMetaNotices } from '../../lib/crm/meta-dynamic-flow';
+import { dynamicMetaAdmissionStart, dynamicMetaLeadToken, dynamicMetaNotices } from '../../lib/crm/meta-dynamic-flow';
 import { validMetaSignature } from '../../lib/crm/meta-webhook';
 
 const pageId = '553642847833834', formId = '1748569023453453';
@@ -29,4 +29,11 @@ test('production dynamic admission requires exact activation gate and deployment
   for (const change of [{ META_PRODUCTION_INGESTION_ENABLED: '0' }, { META_DYNAMIC_NOT_BEFORE: undefined },
     { VERCEL_PROJECT_ID: 'other' }, { META_TEST_ONLY: '1' }])
     assert.equal(dynamicMetaAdmissionStart({ ...env, ...change }, now), null);
+});
+
+test('Production exact-ID retrieval requires the System User while TEST retains its Page token', () => {
+  assert.equal(dynamicMetaLeadToken({ VERCEL_ENV: 'production', META_PAGE_ACCESS_TOKEN: 'page',
+    META_SYSTEM_USER_ACCESS_TOKEN: 'system-user' }), 'system-user');
+  assert.throws(() => dynamicMetaLeadToken({ VERCEL_ENV: 'production', META_PAGE_ACCESS_TOKEN: 'page' }));
+  assert.equal(dynamicMetaLeadToken({ VERCEL_ENV: 'preview', META_PAGE_ACCESS_TOKEN: 'page' }), 'page');
 });
