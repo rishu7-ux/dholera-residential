@@ -65,7 +65,9 @@ export const DholeraEstatesBlogs: CollectionConfig = {
             enabledCollections: [],
           }),
           EXPERIMENTAL_TableFeature(),
-          FixedToolbarFeature(),
+          // The table feature contributes an "add" dropdown group. This field has
+          // only one add action, so render it as a visible toolbar button.
+          FixedToolbarFeature({ customGroups: { add: { type: "buttons" } } }),
           InlineToolbarFeature(),
         ],
       }),
