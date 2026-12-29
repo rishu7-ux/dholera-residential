@@ -1,3 +1,4 @@
+import { AlignFeature, BoldFeature, EXPERIMENTAL_TableFeature, FixedToolbarFeature, HeadingFeature, InlineToolbarFeature, ItalicFeature, LinkFeature, OrderedListFeature, ParagraphFeature, UnorderedListFeature, lexicalEditor } from "@payloadcms/richtext-lexical";
 import type { CollectionConfig, Field } from "payload";
 import { crmContentHidden, legacyLeadAdminAccess, superAdminOnly } from "../lib/crm/access";
 
@@ -69,6 +70,7 @@ export const IndustrialBlogs: CollectionConfig = {
     }] } },
     { name: "excerpt", label: "Short Description", type: "textarea", required: true },
     { name: "content", label: "Blog Content", type: "textarea", required: true },
+    { name: "richContent", label: "Rich Blog Content", type: "richText", editor: lexicalEditor({ features: () => [ParagraphFeature(), HeadingFeature({ enabledHeadingSizes: ["h2", "h3"] }), BoldFeature(), ItalicFeature(), AlignFeature(), OrderedListFeature(), UnorderedListFeature(), LinkFeature({ enabledCollections: [] }), EXPERIMENTAL_TableFeature(), FixedToolbarFeature({ customGroups: { add: { type: "buttons" } } }), InlineToolbarFeature()] }) },
     { name: "featuredImage", label: "Featured Image", type: "upload", relationTo: "media", required: true },
     { name: "status", label: "Status", type: "select", required: true, defaultValue: "draft", options: [{ label: "Draft", value: "draft" }, { label: "Published", value: "published" }] },
     { name: "publishedAt", label: "Published Date", type: "date", admin: { date: { pickerAppearance: "dayAndTime" } } },

@@ -3,7 +3,9 @@ import { buildConfig, ValidationError } from "payload";
 import type { CollectionConfig } from "payload";
 import { mongooseAdapter } from "@payloadcms/db-mongodb";
 import {
+  AlignFeature,
   BoldFeature,
+  EXPERIMENTAL_TableFeature,
   FixedToolbarFeature,
   HeadingFeature,
   InlineToolbarFeature,
@@ -593,12 +595,14 @@ const Blogs: CollectionConfig = {
           }),
           BoldFeature(),
           ItalicFeature(),
+          AlignFeature(),
           OrderedListFeature(),
           UnorderedListFeature(),
           LinkFeature({
             enabledCollections: [],
           }),
-          FixedToolbarFeature(),
+          EXPERIMENTAL_TableFeature(),
+          FixedToolbarFeature({ customGroups: { add: { type: "buttons" } } }),
           InlineToolbarFeature(),
         ],
       }),

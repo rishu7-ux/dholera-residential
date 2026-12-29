@@ -1,7 +1,9 @@
 import type { CollectionConfig } from "payload";
 import { crmContentHidden, superAdminOnly } from "../lib/crm/access";
 import {
+  AlignFeature,
   BoldFeature,
+  EXPERIMENTAL_TableFeature,
   FixedToolbarFeature,
   HeadingFeature,
   InlineToolbarFeature,
@@ -53,7 +55,7 @@ export const Estate1Blogs: CollectionConfig = {
       admin: { description: "Optional structured article content. Use H2 for major sections and H3 for subsections; the Blog Title is the page H1." },
       editor: lexicalEditor({
         features: () => [
-          ParagraphFeature(), HeadingFeature({ enabledHeadingSizes: ["h2", "h3"] }), BoldFeature(), ItalicFeature(), OrderedListFeature(), UnorderedListFeature(), LinkFeature({ enabledCollections: [] }), FixedToolbarFeature(), InlineToolbarFeature(),
+          ParagraphFeature(), HeadingFeature({ enabledHeadingSizes: ["h2", "h3"] }), BoldFeature(), ItalicFeature(), AlignFeature(), OrderedListFeature(), UnorderedListFeature(), LinkFeature({ enabledCollections: [] }), EXPERIMENTAL_TableFeature(), FixedToolbarFeature({ customGroups: { add: { type: "buttons" } } }), InlineToolbarFeature(),
         ],
       }),
     },

@@ -1,8 +1,8 @@
 import { getPayload } from "payload";
-import { convertLexicalToHTML } from "@payloadcms/richtext-lexical/html";
 import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical";
 
 import config from "../../../payload.config";
+import { renderBlogRichContentHTML } from "../../../lib/blog/table-html";
 
 type Media = { url?: string | null; alt?: string | null };
 type Estate1BlogRecord = {
@@ -21,8 +21,8 @@ type Estate1BlogRecord = {
 function toRichContentHtml(value: unknown): string | null {
   if (!value || typeof value !== "object") return null;
   try {
-    const html = convertLexicalToHTML({ data: value as SerializedEditorState });
-    const hasVisibleContent = html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim().length > 0 || /<(img|hr|iframe|video)\b/i.test(html);
+    const html = renderBlogRichContentHTML(value as SerializedEditorState);
+    const hasVisibleContent = html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim().length > 0 || /<(img|hr|iframe|video|table)\b/i.test(html);
     return hasVisibleContent ? html : null;
   } catch (error) {
     console.error("Estate 1 rich content could not be serialised", error);

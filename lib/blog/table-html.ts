@@ -37,21 +37,21 @@ function sanitizeTableAttributes(value: unknown): unknown {
   return result;
 }
 
-function hasTable(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(hasTable);
+export function hasBlogRichContentTable(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasBlogRichContentTable);
   if (!value || typeof value !== "object") return false;
   const node = value as Record<string, unknown>;
-  return node.type === "table" || hasTable(node.children) || hasTable(node.root);
+  return node.type === "table" || hasBlogRichContentTable(node.children) || hasBlogRichContentTable(node.root);
 }
 
 /** Sanitize untrusted table attributes for both JSX rendering and HTML feeds. */
 export function safeBlogRichContentTables(data: SerializedEditorState): SerializedEditorState {
-  return hasTable(data) ? sanitizeTableAttributes(data) as SerializedEditorState : data;
+  return hasBlogRichContentTable(data) ? sanitizeTableAttributes(data) as SerializedEditorState : data;
 }
 
 /** The HTML feed is consumed by sibling sites, so tables carry responsive styles. */
 export function renderBlogRichContentHTML(data: SerializedEditorState): string {
-  if (!hasTable(data)) return convertLexicalToHTML({ data });
+  if (!hasBlogRichContentTable(data)) return convertLexicalToHTML({ data });
 
   return convertLexicalToHTML({
     data: safeBlogRichContentTables(data),

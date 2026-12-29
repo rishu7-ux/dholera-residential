@@ -1,3 +1,5 @@
+import type { SerializedEditorState } from "@payloadcms/richtext-lexical/lexical";
+import { renderBlogRichContentHTML } from "../../../lib/blog/table-html";
 import { getPayload } from "payload";
 
 import config from "../../../payload.config";
@@ -36,6 +38,7 @@ export async function GET(request: Request) {
         slug: blog.slug,
         excerpt: blog.excerpt,
         content: blog.content,
+        richContentHtml: (blog as unknown as { richContent?: SerializedEditorState }).richContent ? renderBlogRichContentHTML((blog as unknown as { richContent: SerializedEditorState }).richContent) : null,
         publishedAt: blog.publishedAt || blog.createdAt,
         imageUrl: media?.url || null,
         imageAlt: media?.alt || blog.title,

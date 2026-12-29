@@ -1,7 +1,9 @@
 import type { CollectionConfig } from "payload";
 import { crmContentHidden, superAdminOnly } from "../lib/crm/access";
 import {
+  AlignFeature,
   BoldFeature,
+  EXPERIMENTAL_TableFeature,
   FixedToolbarFeature,
   HeadingFeature,
   InlineToolbarFeature,
@@ -78,13 +80,13 @@ export const Estate2Blogs: CollectionConfig = {
             enabledHeadingSizes: ["h2", "h3"],
           }),
           BoldFeature(),
-          ItalicFeature(),
+          ItalicFeature(), AlignFeature(),
           OrderedListFeature(),
           UnorderedListFeature(),
           LinkFeature({
             enabledCollections: [],
           }),
-          FixedToolbarFeature(),
+          EXPERIMENTAL_TableFeature(), FixedToolbarFeature({ customGroups: { add: { type: "buttons" } } }),
           InlineToolbarFeature(),
         ],
       }),
