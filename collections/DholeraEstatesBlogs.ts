@@ -1,7 +1,9 @@
 import type { CollectionConfig } from "payload";
 import { crmContentHidden, superAdminOnly } from "../lib/crm/access";
 import {
+  AlignFeature,
   BoldFeature,
+  EXPERIMENTAL_TableFeature,
   FixedToolbarFeature,
   HeadingFeature,
   InlineToolbarFeature,
@@ -56,11 +58,13 @@ export const DholeraEstatesBlogs: CollectionConfig = {
           }),
           BoldFeature(),
           ItalicFeature(),
+          AlignFeature(),
           OrderedListFeature(),
           UnorderedListFeature(),
           LinkFeature({
             enabledCollections: [],
           }),
+          EXPERIMENTAL_TableFeature(),
           FixedToolbarFeature(),
           InlineToolbarFeature(),
         ],

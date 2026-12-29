@@ -83,6 +83,31 @@ table {
   overflow: hidden;
 }
 
+/* Tables inserted in Rich Blog Content retain the CMS orange and cream palette. */
+.lexical-table-container {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.lexical-table-container .lexical-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+}
+
+.lexical-table-container .lexical-table-cell {
+  min-width: 96px;
+  border: 1px solid #e9d6c6;
+  padding: 10px 14px;
+  vertical-align: top;
+}
+
+.lexical-table-container th.lexical-table-cell {
+  background: #fff7f0;
+  color: #34261d;
+  font-weight: 700;
+}
+
 /* =========================================
    SCROLLBAR
 ========================================= */
