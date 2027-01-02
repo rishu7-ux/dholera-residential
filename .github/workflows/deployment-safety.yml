@@ -27,6 +27,7 @@ jobs:
       - run: npm run test:mongodb-target
       - run: npm run test:rag
   isolated-build:
+    environment: deployment-safety-test
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -36,6 +37,15 @@ jobs:
       PRODUCTION_MONGODB_DATABASE: ${{ vars.OMANA_PRODUCTION_MONGODB_DATABASE }}
       PAYLOAD_SECRET: ${{ secrets.OMANA_TEST_PAYLOAD_SECRET }}
       OMANA_RELEASE_ENV: test
+      VERCEL: '1'
+      VERCEL_ENV: preview
+      VERCEL_PROJECT_ID: prj_BaMZLgjsftAewYTezNLEV0zG5v7A
+      NOIDA_STAGING_MODE: '1'
+      NOIDA_STAGING_PROJECT_ID: prj_BaMZLgjsftAewYTezNLEV0zG5v7A
+      NOIDA_SMTP_DELIVERY_ENABLED: '0'
+      CRM_EMAIL_NOTIFICATIONS_ENABLED: '0'
+      BROKER_AUTO_DELETE_ENABLED: '0'
+      BROKER_EMAIL_DELIVERY_ENABLED: '0'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
