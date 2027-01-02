@@ -11,6 +11,16 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        source: "/blog/dholera-sir-plots-buyer-guide",
+        destination: "/blog/how-to-buy-a-plot-in-dholera-smart-city",
+        statusCode: 301,
+      },
+      {
+        source: "/blog/dholera-residential-plot-prices-in-2026-what-buyers-should-compare",
+        destination: "/blog/dholera-sir-residential-plot-price-2026",
+        statusCode: 301,
+      },
+      {
         source: "/ridhi-966-1-sco-plots.php",
         destination: "/properties/ridhi-966-1",
         permanent: true,
