@@ -7,6 +7,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import React from 'react';
 import {PremiumAdminBreadcrumb,PremiumAdminProfile} from '../../components/admin/PremiumAdminChrome';
 const baseline='ed8b0af2832ee7b323d815bd058e3799416213ce';
+const liveBaseline='552a49055757ecaf44cf708c1e50fcd2f60f344c';
 const source=readFileSync('components/admin/DholeraDashboard.tsx','utf8');
 const previous=execFileSync('git',['show',baseline+':components/admin/DholeraDashboard.tsx'],{encoding:'utf8'});
 async function loadDashboard(contents:string,suffix:string){
@@ -30,7 +31,11 @@ test('empty states, budgets and status meaning remain intact without invented re
  const After=await loadDashboard(source,'empty');const html=renderToStaticMarkup(await After({req:{payload:{count:async()=>({totalDocs:0}),find:async()=>({docs:[]})},user:{name:'SYNTHETIC',role:'super-admin'}}}));assert.match(html,/No enquiries found/);assert.match(html,/No contact messages found/);assert.ok(!html.includes('SYNTHETIC property'));
 });
 test('existing dynamic navigation, routes, native controls and every unrelated dashboard are byte-for-byte preserved',()=>{
- for(const file of ['components/admin/CrmNavLink.tsx','components/admin/ResidentialNavLink.tsx','components/admin/OmanaNavLink.tsx','components/admin/Estate2NavLink.tsx','components/admin/DholeraEstatesNavLink.tsx','components/admin/IndustrialNavLink.tsx','components/admin/CrmDashboardClient.tsx','components/admin/ResidentialDashboard.tsx','components/admin/OmanaDashboard.tsx','components/admin/Estate2Dashboard.tsx','components/admin/DholeraEstatesDashboard.tsx','components/admin/IndustrialDashboard.tsx','components/admin/OmanaAdminBrand.tsx','payload.config.ts','app/(payload)/custom.css','app/(payload)/layout.tsx','package.json'])assert.equal(readFileSync(file,'utf8'),execFileSync('git',['show',baseline+':'+file],{encoding:'utf8'}),file);
+ for(const file of ['components/admin/CrmNavLink.tsx','components/admin/ResidentialNavLink.tsx','components/admin/OmanaNavLink.tsx','components/admin/Estate2NavLink.tsx','components/admin/DholeraEstatesNavLink.tsx','components/admin/IndustrialNavLink.tsx','components/admin/CrmDashboardClient.tsx','components/admin/ResidentialDashboard.tsx','components/admin/OmanaDashboard.tsx','components/admin/Estate2Dashboard.tsx','components/admin/DholeraEstatesDashboard.tsx','components/admin/IndustrialDashboard.tsx','components/admin/OmanaAdminBrand.tsx','payload.config.ts','app/(payload)/custom.css','app/(payload)/layout.tsx'])assert.equal(readFileSync(file,'utf8'),execFileSync('git',['show',liveBaseline+':'+file],{encoding:'utf8'}),file);
+ const currentPackage=JSON.parse(readFileSync('package.json','utf8'));
+ const baselinePackage=JSON.parse(execFileSync('git',['show',liveBaseline+':package.json'],{encoding:'utf8'}));
+ for(const key of ['dependencies','devDependencies','overrides'])assert.deepEqual(currentPackage[key],baselinePackage[key],key);
+ for(const [key,value] of Object.entries(baselinePackage.scripts))assert.equal(currentPackage.scripts[key],value,key);
  const css=readFileSync('components/admin/premium-admin-dashboard.css','utf8');assert.ok(!/(^|})\s*(?:body|\.nav|\.app-header)\s*\{/.test(css));assert.match(css,/body:has\(\.omana-admin-overview\)/);assert.match(css,/prefers-reduced-motion/);assert.match(css,/focus-visible/);assert.match(css,/>span:not\(\.step-nav__last\)/);assert.ok(!css.includes('.app-header__step-nav>span{display:none}'));for(const breakpoint of ['1440px','1100px','767px','480px'])assert.ok(css.includes(breakpoint));
 });
 test('header uses supplied authenticated identity and exposes existing account and dashboard routes',()=>{

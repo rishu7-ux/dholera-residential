@@ -9,6 +9,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit --incremental false",
+    "test:safety": "node --test tests/release/*.test.mjs",
+    "test:regression:synthetic": "node --import tsx --test tests/leads/assignment.test.ts tests/leads/crm-dashboard-navigation.test.ts tests/brokers/deletion-role-policy-regression.test.ts tests/brokers/recycle-bin-ui.test.tsx tests/blog/table-formatting.test.ts tests/production-mongodb-identity.test.ts tests/admin/premium-dashboard.test.tsx",
     "test:rag": "tsx --test tests/rag/*.test.ts",
     "test:qualification": "tsx --test tests/leads/qualification.test.ts",
     "test:assignment": "tsx --test tests/leads/assignment.test.ts",

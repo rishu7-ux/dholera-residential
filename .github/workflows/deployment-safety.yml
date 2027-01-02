@@ -1,0 +1,47 @@
+name: Omana deployment safety
+on:
+  pull_request:
+  push:
+    branches:
+      - 'feat/**'
+permissions:
+  contents: read
+jobs:
+  static-and-synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:safety
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:regression:synthetic
+      - run: npm run test:qualification
+      - run: npm run test:mongodb-target
+      - run: npm run test:rag
+  isolated-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MONGODB_URI: ${{ secrets.OMANA_TEST_MONGODB_URI }}
+      OMANA_TEST_MONGODB_HOST: ${{ vars.OMANA_TEST_MONGODB_HOST }}
+      OMANA_TEST_MONGODB_DATABASE: ${{ vars.OMANA_TEST_MONGODB_DATABASE }}
+      PRODUCTION_MONGODB_DATABASE: ${{ vars.OMANA_PRODUCTION_MONGODB_DATABASE }}
+      PAYLOAD_SECRET: ${{ secrets.OMANA_TEST_PAYLOAD_SECRET }}
+      OMANA_RELEASE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node scripts/release/verify-test-target.mjs
+      - run: npm run build
